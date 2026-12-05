@@ -42,6 +42,12 @@
       "@context": "https://schema.org",
       "@graph": [
         {
+          "@type": "WebSite",
+          "name": "Verma Enterprises",
+          "alternateName": "Verma Enterprises Digital Seva",
+          "url": "https://vermaenterprises.vercel.app/"
+        },
+        {
           "@type": "LocalBusiness",
           "name": "Verma Enterprises",
           "alternateName": "Verma Enterprises Digital Seva & CSC Centre",
@@ -95,10 +101,12 @@
         })();
     </script>
 
-    <!-- Modern Favicons -->
-    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
-    <link rel="icon" type="image/webp" sizes="96x96" href="./logo-96.webp">
-    <link rel="apple-touch-icon" href="./logo.png">
+    <!-- Modern Favicons (Google Search requires >=48x48 PNG/ICO + cache-busting query) -->
+    <link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+    <link rel="icon" type="image/png" sizes="96x96" href="./favicon-96.png?v=2">
+    <link rel="icon" type="image/png" sizes="512x512" href="./logo.png?v=2">
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png?v=2">
+    <link rel="apple-touch-icon" href="./logo.png?v=2">
     <link rel="preload" as="image" href="./verma-enterprises-banner.avif" type="image/avif">
 
     <!-- Typography -->
