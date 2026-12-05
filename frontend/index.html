@@ -1,936 +1,1382 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Verma Enterprises</title>
+    <title>Verma Enterprises — Digital Services, CSC Centre &amp; Free PDF Tools</title>
 
-    <!-- Favicon — displayed in browser tab and bookmarks -->
-    <link rel="shortcut icon" href="./logo.png">
-    <link rel="icon" type="image/png" href="./logo.png">
+    <!-- Primary SEO Meta -->
+    <meta name="description"
+        content="Verma Enterprises — Authorised Digital Seva &amp; CSC Centre in West Champaran, Bihar. Apply online for government certificates, PAN, Passport, education forms, Shaadi &amp; marriage cards printing, and free PDF &amp; image tools. Open Monday to Sunday.">
+    <meta name="keywords"
+        content="Verma Enterprises, Verma Enterprises Bihar, West Champaran Cyber Cafe, Digital Seva CSC Centre Dasarthapur, Shaadi Card Printing West Champaran, Marriage Card Samples Online, Free PDF Compressor, Word to PDF Converter, PDF to Word, PDF Merger Splitter, Image Resizer">
+    <meta name="author" content="Verma Enterprises">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+    <link rel="canonical" href="https://vermaenterprises.vercel.app/">
 
-    <!--
-        Google Fonts — Brand Typography
-        ─────────────────────────────────
-        Playfair Display : hero headline / section titles
-        DM Sans          : body text / UI labels / paragraphs
-        Space Grotesk    : badges / stats / accent text
-    -->
+    <!-- Open Graph / WhatsApp / Facebook / LinkedIn Rich Link Preview -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Verma Enterprises">
+    <meta property="og:title" content="Verma Enterprises — Fast, Verified Digital Services &amp; Free Tools">
+    <meta property="og:description"
+        content="Upload documents online, order Shaadi cards, track applications live, and use free PDF &amp; image tools. Open Mon–Sun · Dasarthapur Chowk, West Champaran, Bihar.">
+    <meta property="og:url" content="https://vermaenterprises.vercel.app/">
+    <meta property="og:image" content="https://vermaenterprises.vercel.app/og-preview.jpg">
+    <meta property="og:image:secure_url" content="https://vermaenterprises.vercel.app/og-preview.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:locale" content="en_IN">
+
+    <!-- Twitter / X Link Preview -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Verma Enterprises — Digital Seva, CSC Centre &amp; Free Tools">
+    <meta name="twitter:description"
+        content="Apply online for government certificates, Shaadi cards printing &amp; ID cards with live tracking and free PDF tools.">
+    <meta name="twitter:image" content="https://vermaenterprises.vercel.app/og-preview.jpg">
+
+    <!-- Schema.org JSON-LD Structured Data for Google Search -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "LocalBusiness",
+          "name": "Verma Enterprises",
+          "alternateName": "Verma Enterprises Digital Seva & CSC Centre",
+          "url": "https://vermaenterprises.vercel.app/",
+          "logo": "https://vermaenterprises.vercel.app/logo.png",
+          "image": "https://vermaenterprises.vercel.app/og-preview.jpg",
+          "description": "Authorised Digital Seva, CSC Centre, Shaadi card printing, government & education documentation, and free browser-based PDF & image utilities.",
+          "telephone": "+91-9546853220",
+          "email": "vermaenterprises220@gmail.com",
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "Dasarthapur Chowk, Mangalpur Road",
+            "addressLocality": "West Champaran",
+            "addressRegion": "Bihar",
+            "postalCode": "845105",
+            "addressCountry": "IN"
+          },
+          "openingHoursSpecification": [
+            {
+              "@type": "OpeningHoursSpecification",
+              "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+              "opens": "10:00",
+              "closes": "19:00"
+            }
+          ],
+          "areaServed": "West Champaran, Bihar, India"
+        },
+        {
+          "@type": "WebApplication",
+          "name": "Verma Enterprises Free PDF & Image Tools",
+          "url": "https://vermaenterprises.vercel.app/#toolsSection",
+          "applicationCategory": "UtilitiesApplication",
+          "operatingSystem": "Any",
+          "browserRequirements": "Requires JavaScript",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "INR"
+          },
+          "featureList": "Image Resizer, Target-KB Image Compressor, Word/Excel/PDF Converter, PDF Compressor, PDF Merger, PDF Splitter, PDF Unlocker, PDF Page Organizer"
+        }
+      ]
+    }
+    </script>
+
+    <!-- Instant Theme Boot (Dark Default, Zero White Flash) -->
+    <script>
+        (function () {
+            var t = localStorage.getItem("ve-theme") || "dark";
+            document.documentElement.setAttribute("data-theme", t);
+        })();
+    </script>
+
+    <!-- Modern Favicons -->
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
+    <link rel="icon" type="image/webp" sizes="96x96" href="./logo-96.webp">
+    <link rel="apple-touch-icon" href="./logo.png">
+    <link rel="preload" as="image" href="./verma-enterprises-banner.avif" type="image/avif">
+
+    <!-- Typography -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
-        href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800;900&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
         rel="stylesheet">
 
-    <!-- Main stylesheet -->
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
 
-    <!-- =============================================
-         PAGE LOADER  (#pageLoader)
-         ─────────────────────────────────────────────
-    ============================================= -->
-    <div id="pageLoader" class="page-loader">
-        <div class="loader-inner">
-
-            <!-- Animated concentric ring logo with ⚡ icon at the core -->
-            <div class="loader-logo-ring">
-                <div class="loader-logo-core">⚡</div>
-                <div class="loader-ring r1"></div>
-                <div class="loader-ring r2"></div>
-                <div class="loader-ring r3"></div>
-            </div>
-
-            <!-- Brand wordmark beneath the logo ring -->
-            <div class="loader-brand">
-                <span class="loader-verma">VERMA</span>
-                <span class="loader-ent">ENTERPRISES</span>
-            </div>
-
-            <!-- Progress bar — width driven by JS tick interval -->
-            <div class="loader-bar-wrap">
-                <div class="loader-bar" id="loaderBar"></div>
-            </div>
-
-            <!-- Status message — cycled through messages array by runPageLoader() -->
-            <p class="loader-msg" id="loaderMsg">Loading services...</p>
-
-        </div>
-    </div>
-
-
-    <!-- =============================================
-         PUBLIC LANDING PAGE  (#publicSite)
-    ============================================= -->
+    <!-- PUBLIC SITE SHELL (#publicSite) -->
     <div id="publicSite">
 
-        <!-- ══════════════════════════════════════════
-             NAVBAR
-             ───────────────────────────────────────── -->
+        <!-- ── NAVBAR ── -->
         <header class="landing-navbar" id="mainNavbar">
+            <a href="#heroSection" class="brand-logo-wrap" onclick="event.preventDefault();smoothNav('heroSection')">
+                <picture>
+                    <source srcset="./logo.avif" type="image/avif">
+                    <source srcset="./logo.webp" type="image/webp">
+                    <img src="./logo.png" alt="Verma Enterprises Logo" width="44" height="44" decoding="async"
+                        onerror="this.style.display='none'">
+                </picture>
+                <div class="brand-text">
+                    <h2>Verma Enterprises</h2>
+                    <span>Cyber Café &amp; CSC Centre</span>
+                </div>
+            </a>
 
-            <!-- Brand identity: logo image with text fallback on error -->
-            <div class="brand-logo-wrap">
-                <img src="logo.png" alt="Verma Enterprises Logo" onerror="this.style.display='none'">
-                <h2>Verma Enterprises</h2>
-            </div>
-
-            <!--
-                Desktop Navigation Links
-            -->
-            <nav class="nav-links" id="navLinks">
+            <nav class="nav-links" id="navLinks" aria-label="Primary Navigation">
                 <a href="#heroSection" onclick="smoothNav('heroSection')">Home</a>
-                <a href="#aboutSection" onclick="smoothNav('aboutSection')">About</a>
+                <a href="#toolsSection" onclick="smoothNav('toolsSection')">Free Tools</a>
                 <a href="#servicesSection" onclick="smoothNav('servicesSection')">Services</a>
-                <a href="#toolsSection" onclick="smoothNav('toolsSection')">Tools</a>
+                <a href="#shaadiCardsSection" onclick="smoothNav('shaadiCardsSection')">Shaadi Cards</a>
+                <a href="#aboutSection" onclick="smoothNav('aboutSection')">About</a>
                 <a href="#contactSection" onclick="smoothNav('contactSection')">Contact</a>
             </nav>
 
-            <!-- Right-side controls group -->
             <div class="nav-right">
-
-                <!--
-                    Smart Search Bar
-                    ─────────────────
-                -->
                 <div class="search-wrap" id="navSearchWrap">
-                    <span class="search-icon">🔍</span>
-                    <input type="text" id="userSearchInput" placeholder="Search services..." autocomplete="off"
-                        oninput="handleSearchInput(this.value)" onkeydown="handleSearchKeydown(event)"
-                        onfocus="showSuggestions()" onblur="hideSuggestionsDelay()">
-                    <!-- Autocomplete dropdown — populated by buildSuggestions() -->
-                    <div id="searchSuggestions" class="search-suggestions"></div>
+                    <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                        aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <path d="m21 21-4.3-4.3"></path>
+                    </svg>
+                    <input type="text" id="userSearchInput" placeholder="Search services (PAN, Passport...)"
+                        autocomplete="off" aria-label="Search services" oninput="handleSearchInput(this.value)"
+                        onkeydown="handleSearchKeydown(event)" onfocus="showSuggestions()"
+                        onblur="hideSuggestionsDelay()">
+                    <button type="button" class="search-clear-btn hidden" id="navSearchClear"
+                        onclick="clearServiceSearch()" aria-label="Clear search">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2.2">
+                            <path d="M18 6 6 18M6 6l12 12" />
+                        </svg>
+                    </button>
+                    <div id="searchSuggestions" class="search-suggestions" role="listbox"></div>
                 </div>
 
-                <!--
-                    Sign In Button — LOGGED OUT STATE
-                    ────────────────────────────────────
-                    Visible by default. Hidden by updateNavbarAuthState()
-                    once a valid JWT is present in sessionStorage.
-                -->
-                <button class="nav-login-btn" id="navAuthBtn" onclick="openLoginModal()">
+                <!-- Dark / Light Theme Toggle -->
+                <button type="button" class="theme-toggle-btn" data-theme-toggle onclick="toggleSiteTheme()"
+                    aria-label="Switch Theme" title="Toggle Dark/Light Theme">
+                    <span class="icon-sun" aria-hidden="true">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <circle cx="12" cy="12" r="5" />
+                            <line x1="12" y1="1" x2="12" y2="3" />
+                            <line x1="12" y1="21" x2="12" y2="23" />
+                            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                            <line x1="1" y1="12" x2="3" y2="12" />
+                            <line x1="21" y1="12" x2="23" y2="12" />
+                            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+                        </svg>
+                    </span>
+                    <span class="icon-moon" aria-hidden="true" style="display:none;">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                        </svg>
+                    </span>
+                </button>
+
+                <button type="button" class="nav-login-btn" id="navAuthBtn" onclick="openLoginModal()">
                     Sign In
                 </button>
 
-                <!--
-                    User Avatar + Profile Dropdown — LOGGED IN STATE
-                    ───────────────────────────────────────────────────
-                -->
-                <div class="nav-avatar hidden" id="navAvatar" onclick="toggleProfileMenu()">
-                    U<!-- Initial placeholder letter; replaced by updateNavbarAuthState() -->
+                <div class="nav-avatar hidden" id="navAvatar" onclick="toggleProfileMenu(event)" role="button"
+                    tabindex="0" aria-label="Account menu">
+                    U
                     <div id="profileMenu" class="profile-menu hidden">
-                        <div onclick="openProfileModal()">👤 My Profile</div>
-                        <div onclick="switchToDashboard()">📋 My Applications</div>
-                        <div onclick="logout()">🚪 Logout</div>
+                        <div onclick="openProfileModal()">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                                <circle cx="12" cy="7" r="4" />
+                            </svg>
+                            <span>My Profile</span>
+                        </div>
+                        <div onclick="switchToDashboard()">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <rect x="3" y="4" width="18" height="16" rx="2" />
+                                <path d="M7 9h10M7 13h6" />
+                            </svg>
+                            <span>My Applications</span>
+                        </div>
+                        <div onclick="logout()" class="menu-danger">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                                <polyline points="16 17 21 12 16 7" />
+                                <line x1="21" y1="12" x2="9" y2="12" />
+                            </svg>
+                            <span>Logout</span>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Mobile hamburger — toggles the slide-down nav drawer -->
-                <button class="mobile-menu-btn" id="mobileMenuBtn" onclick="toggleMobileNav()">
-                    ☰
+                <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" onclick="toggleMobileNav()"
+                    aria-label="Toggle Menu">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                        stroke-linecap="round">
+                        <line x1="4" y1="6" x2="20" y2="6" />
+                        <line x1="4" y1="12" x2="20" y2="12" />
+                        <line x1="4" y1="18" x2="20" y2="18" />
+                    </svg>
                 </button>
+            </div>
+        </header>
 
-            </div><!-- /.nav-right -->
-
-        </header><!-- /#mainNavbar -->
-
-        <!--
-            Mobile Navigation Drawer
-            ─────────────────────────
-            Hidden by default. Toggled by toggleMobileNav().
-            Pressing any link closes the drawer immediately.
-        -->
+        <!-- Mobile Navigation Drawer -->
         <div class="mobile-nav-drawer hidden" id="mobileNavDrawer">
             <a href="#heroSection" onclick="smoothNav('heroSection');toggleMobileNav()">Home</a>
-            <a href="#aboutSection" onclick="smoothNav('aboutSection');toggleMobileNav()">About</a>
+            <a href="#toolsSection" onclick="smoothNav('toolsSection');toggleMobileNav()">Free Tools</a>
             <a href="#servicesSection" onclick="smoothNav('servicesSection');toggleMobileNav()">Services</a>
-            <a href="#toolsSection" onclick="smoothNav('toolsSection');toggleMobileNav()">Tools</a>
+            <a href="#shaadiCardsSection" onclick="smoothNav('shaadiCardsSection');toggleMobileNav()">Shaadi Cards</a>
+            <a href="#aboutSection" onclick="smoothNav('aboutSection');toggleMobileNav()">About</a>
             <a href="#contactSection" onclick="smoothNav('contactSection');toggleMobileNav()">Contact</a>
         </div>
 
+        <!-- ── AUTHENTICATED WORKSPACE STRIP (SHOWN ONLY AFTER LOGIN) ── -->
+        <section id="memberSessionStrip" class="member-session-strip hidden">
+            <div class="container member-strip-inner">
+                <div class="member-strip-left">
+                    <span class="member-status-pill">
+                        <span class="member-live-dot"></span>
+                        SIGNED IN
+                    </span>
+                    <div class="member-strip-copy">
+                        <strong>Welcome back, <span id="memberWelcomeName">Member</span></strong>
+                        <span>Account active · Select a tool or service below</span>
+                    </div>
+                </div>
+                <div class="member-strip-actions">
+                    <button type="button" class="member-btn-primary" onclick="switchToDashboard()">
+                        <span>My Applications</span>
+                        <span aria-hidden="true">→</span>
+                    </button>
+                    <button type="button" class="member-btn-secondary" onclick="smoothNav('servicesSection')">Browse Services</button>
+                </div>
+            </div>
+        </section>
 
-        <!-- ══════════════════════════════════════════
-             HERO SECTION  (#heroSection)
-             ─────────────────────────────────────────
-             
-        ═══════════════════════════════════════════ -->
+        <!-- ── HERO SECTION ── -->
         <section id="heroSection" class="hero-section">
+            <div class="hero-grid-bg" aria-hidden="true"></div>
+            <div class="container hero-layout">
+                <div class="hero-content">
+                    <div class="hero-badge">
+                        <span class="hero-badge-dot"></span>
+                        Authorised Digital Seva &amp; CSC Centre · Mon–Sun Open
+                    </div>
 
-            <!-- Pure-CSS decorative background orbs (no JS involvement) -->
-            <div class="hero-orb orb-1"></div>
-            <div class="hero-orb orb-2"></div>
-            <div class="hero-orb orb-3"></div>
+                    <h1 class="hero-title">
+                        Fast, Verified
+                        <span class="hero-title-accent">Digital Services</span>
+                        Under One Roof
+                    </h1>
 
-            <div class="hero-content">
+                    <p class="hero-subtitle">
+                        Apply online for government certificates, university admissions, PAN, Passport, ID cards, and
+                        printing — upload your documents securely and track every stage live.
+                    </p>
 
-                <!-- Eyebrow badge above the main headline -->
-                <div class="hero-badge">
-                    <span class="hero-badge-dot"></span>
-                    Professional Digital Services
+                    <div class="hero-actions">
+                        <button type="button" class="hero-cta-primary" onclick="smoothNav('servicesSection')">
+                            <span>Explore Services</span>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M5 12h14M12 5l7 7-7 7" />
+                            </svg>
+                        </button>
+
+                        <button type="button" class="hero-cta-secondary" id="heroGetStartedBtn"
+                            onclick="openLoginModal()">
+                            Sign In / Register
+                        </button>
+
+                        <button type="button" class="hero-cta-secondary logged-in-cta hidden" id="heroMyAppsBtn"
+                            onclick="switchToDashboard()">
+                            My Applications
+                        </button>
+                    </div>
+
+                    <div class="hero-stats">
+                        <div class="hero-stat">
+                            <span class="stat-num" id="heroServicesDoneCount">500+</span>
+                            <span class="stat-label">Services Done</span>
+                        </div>
+                        <div class="stat-divider"></div>
+                        <div class="hero-stat">
+                            <span class="stat-num">Mon–Sun</span>
+                            <span class="stat-label">7 Days Support</span>
+                        </div>
+                        <div class="stat-divider"></div>
+                        <div class="hero-stat">
+                            <span class="stat-num">100%</span>
+                            <span class="stat-label">Verified Process</span>
+                        </div>
+                    </div>
                 </div>
 
-                <!-- Primary headline -->
-                <h1 class="hero-title">
-                    Fast, Trusted &amp;<br>
-                    <span class="hero-title-accent">Professional</span><br>
-                    Digital Services
-                </h1>
+                <!-- Right Brand Showcase Card using Verma Enterprises.png (AVIF/WebP) -->
+                <div class="hero-bento">
+                    <div class="bento-main-card">
+                        <div class="bento-card-topbar">
+                            <span class="bento-live-pill">
+                                <span class="live-dot"></span>
+                                ONLINE DESK OPEN · MONDAY – SUNDAY
+                            </span>
+                            <span class="bento-hours mono">10 AM – 7 PM</span>
+                        </div>
 
-                <!-- Supporting description -->
-                <p class="hero-subtitle">
-                    Government services, education support,
-                    online applications, documentation,
-                    printing and much more — all under one roof.
-                </p>
+                        <div class="bento-media-wrap">
+                            <picture>
+                                <source srcset="./verma-enterprises-banner.avif" type="image/avif">
+                                <source srcset="./verma-enterprises-banner.webp" type="image/webp">
+                                <img src="./Verma Enterprises.png"
+                                    alt="Verma Enterprises — Cyber Café & CSC Centre Services" width="640" height="360"
+                                    loading="eager" decoding="async" class="bento-cover-img">
+                            </picture>
+                        </div>
 
-                <!--
-                    Hero CTA Buttons
-                    ─────────────────
-                -->
-                <div class="hero-actions">
+                        <div class="bento-quick-list">
+                            <button type="button" class="bento-quick-item" onclick="smoothNav('toolsSection')">
+                                <span class="bqi-icon accent">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="2">
+                                        <path
+                                            d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+                                    </svg>
+                                </span>
+                                <div class="bqi-text">
+                                    <strong>Free PDF &amp; Photo Utilities</strong>
+                                    <span>Resize, Compress PDF, Convert Formats</span>
+                                </div>
+                                <span class="bqi-arrow">→</span>
+                            </button>
 
-                    <!-- Always visible: scrolls to the services grid -->
-                    <button class="hero-cta-primary" onclick="smoothNav('servicesSection')">
-                        Explore Services
-                        <span class="cta-arrow">→</span>
-                    </button>
-
-                    <!-- Logged-out CTA: prompts authentication -->
-                    <button class="hero-cta-secondary" id="heroGetStartedBtn" onclick="openLoginModal()">
-                        Get Started
-                    </button>
-
-                    <!-- Logged-in CTA: starts hidden; revealed after login/page reload with token -->
-                    <button class="hero-cta-secondary logged-in-cta hidden" id="heroMyAppsBtn"
-                        onclick="switchToDashboard()">
-                        📋 My Applications
-                    </button>
-
-                </div><!-- /.hero-actions -->
-
-                <!-- Social proof stats bar -->
-                <div class="hero-stats">
-                    <div class="hero-stat">
-                        <span class="stat-num">500+</span>
-                        <span class="stat-label">Services Done</span>
+                            <button type="button" class="bento-quick-item"
+                                onclick="quickFilterCategory('Government Services')">
+                                <span class="bqi-icon">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="2">
+                                        <path
+                                            d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3" />
+                                    </svg>
+                                </span>
+                                <div class="bqi-text">
+                                    <strong>Government &amp; CSC Services</strong>
+                                    <span>Certificates, PAN, Passport, Utility Bills</span>
+                                </div>
+                                <span class="bqi-arrow">→</span>
+                            </button>
+                        </div>
                     </div>
-                    <div class="stat-divider"></div>
-                    <div class="hero-stat">
-                        <span class="stat-num">100%</span>
-                        <span class="stat-label">Verified</span>
-                    </div>
-                    <div class="stat-divider"></div>
-                    <div class="hero-stat">
-                        <span class="stat-num">24/7</span>
-                        <span class="stat-label">Support</span>
-                    </div>
-                </div><!-- /.hero-stats -->
+                </div>
+            </div>
+        </section>
 
-            </div><!-- /.hero-content -->
-
-        </section><!-- /#heroSection -->
-
-
-
-        <!-- ══════════════════════════════════════════
-             FREE TOOLS SECTION  (#toolsSection)
-             Placed above About Us — no login required
-        ═══════════════════════════════════════════ -->
+        <!-- ── ONLINE TOOLS SECTION (#toolsSection) — AT THE TOP ── -->
         <section id="toolsSection" class="landing-section tools-section">
+            <div class="container">
+                <div class="section-header-row">
+                    <div>
+                        <div class="section-label">Document &amp; Photo Utilities</div>
+                        <h2 class="section-title">Online Document &amp; Image Tools</h2>
+                        <p class="tools-section-sub">Resize passport photos, compress PDFs to exact KB targets, merge or split documents, and convert formats.</p>
+                    </div>
+                </div>
 
-            <div class="section-label">100% Free · No Login · Instant</div>
-            <h2 class="section-title">Online Tools</h2>
-            <p class="tools-section-sub">Resize images, remove backgrounds, convert files — all free, no login required.
-            </p>
+                <div class="tools-tab-bar" id="toolsTabBar">
+                    <button type="button" class="tool-tab active" data-tool="resizer"
+                        onclick="switchTool('resizer',this)">Image Resizer</button>
+                    <button type="button" class="tool-tab" data-tool="compress"
+                        onclick="switchTool('compress',this)">Image Compressor</button>
+                    <button type="button" class="tool-tab" data-tool="convert"
+                        onclick="switchTool('convert',this)">Format Converter</button>
+                    <button type="button" class="tool-tab" data-tool="pdfcomp"
+                        onclick="switchTool('pdfcomp',this)">PDF Compressor</button>
+                    <button type="button" class="tool-tab" data-tool="pdfmerge"
+                        onclick="switchTool('pdfmerge',this)">PDF Merger</button>
+                    <button type="button" class="tool-tab" data-tool="pdfsplit"
+                        onclick="switchTool('pdfsplit',this)">PDF Splitter</button>
+                    <button type="button" class="tool-tab" data-tool="pdfunlock"
+                        onclick="switchTool('pdfunlock',this)">PDF Unlocker</button>
+                    <button type="button" class="tool-tab" data-tool="pdforg"
+                        onclick="switchTool('pdforg',this)">PDF Organizer</button>
+                    <button type="button" class="tool-tab" data-tool="bgremover"
+                        onclick="switchTool('bgremover',this)">BG Remover</button>
+                </div>
 
-            <!-- Tool picker tabs -->
-            <div class="tools-tab-bar" id="toolsTabBar">
-                <button class="tool-tab active" data-tool="resizer" onclick="switchTool('resizer',this)">🖼️ Image
-                    Resizer</button>
-                <button class="tool-tab" data-tool="bgremover" onclick="switchTool('bgremover',this)">✂️ BG
-                    Remover</button>
-                <button class="tool-tab" data-tool="compress" onclick="switchTool('compress',this)">📦
-                    Image Compressor</button>
-                <button class="tool-tab" data-tool="convert" onclick="switchTool('convert',this)">🔄 Converter</button>
-                <button class="tool-tab" data-tool="pdfcomp" onclick="switchTool('pdfcomp',this)">📉 PDF
-                    Image Compressor</button>
+                <div class="tools-panel-wrap">
+
+                    <!-- ① IMAGE RESIZER -->
+                    <div class="tool-panel active" id="tool-resizer">
+                        <div class="tool-inner">
+                            <div class="tool-drop-zone" id="resizerDrop" ondragover="toolDragOver(event,'resizerDrop')"
+                                ondragleave="toolDragLeave('resizerDrop')" ondrop="toolDrop(event,'resizerInput')"
+                                onclick="document.getElementById('resizerInput').click()">
+                                <div class="tdz-icon">
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.8">
+                                        <rect x="3" y="3" width="18" height="18" rx="2" />
+                                        <circle cx="8.5" cy="8.5" r="1.5" />
+                                        <path d="m21 15-5-5L5 21" />
+                                    </svg>
+                                </div>
+                                <p>Drop image here or <span class="tdz-link">browse files</span></p>
+                                <small>JPG · PNG · WEBP · AVIF · HEIC</small>
+                            </div>
+                            <input type="file" id="resizerInput" accept="image/*,.heic,.heif,.avif" style="display:none"
+                                onchange="resizerLoad(this)">
+
+                            <div class="tool-controls" id="resizerControls" style="display:none">
+                                <div class="tool-preview-row">
+                                    <div class="tool-preview-box">
+                                        <p class="tp-label">Original</p>
+                                        <canvas id="resizerOrigCanvas"></canvas>
+                                        <small id="resizerOrigSize"></small>
+                                    </div>
+                                    <div class="tool-preview-box">
+                                        <p class="tp-label">Resized Preview</p>
+                                        <canvas id="resizerOutCanvas"></canvas>
+                                        <small id="resizerOutSize"></small>
+                                    </div>
+                                </div>
+
+                                <div class="tool-fields">
+                                    <div class="tool-field-group">
+                                        <label for="resizerMode">Mode</label>
+                                        <select id="resizerMode" onchange="resizerPreview()">
+                                            <option value="px">Pixels</option>
+                                            <option value="pct">Percentage</option>
+                                        </select>
+                                    </div>
+                                    <div class="tool-field-group">
+                                        <label for="resizerW">Width (px)</label>
+                                        <input type="number" id="resizerW" min="1"
+                                            oninput="resizerSyncAR('w');resizerUpdateHint()">
+                                    </div>
+                                    <div class="tool-field-group">
+                                        <label for="resizerH">Height (px)</label>
+                                        <input type="number" id="resizerH" min="1"
+                                            oninput="resizerSyncAR('h');resizerUpdateHint()">
+                                    </div>
+                                    <div class="tool-field-group tool-field-check">
+                                        <label><input type="checkbox" id="resizerAR" checked> Lock Aspect Ratio</label>
+                                    </div>
+                                    <div class="tool-field-group">
+                                        <label for="resizerFmt">Output Format</label>
+                                        <select id="resizerFmt">
+                                            <option value="image/webp">WEBP (Recommended)</option>
+                                            <option value="image/jpeg">JPG</option>
+                                            <option value="image/png">PNG</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="resizer-dim-hint" id="resizerDimHint"></div>
+                                <div class="tool-btn-row">
+                                    <button type="button" class="tool-action-btn" onclick="resizerDownload()">Download
+                                        Resized Image</button>
+                                    <button type="button" class="tool-crop-btn" onclick="resizerCrop()">Crop
+                                        Selection</button>
+                                    <button type="button" class="tool-reset-btn" onclick="resizerReset()">Reset</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ② IMAGE COMPRESSOR -->
+                    <div class="tool-panel" id="tool-compress">
+                        <div class="tool-inner">
+                            <div class="tool-drop-zone" id="compDrop" ondragover="toolDragOver(event,'compDrop')"
+                                ondragleave="toolDragLeave('compDrop')" ondrop="toolDrop(event,'compInput')"
+                                onclick="document.getElementById('compInput').click()">
+                                <div class="tdz-icon">
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.8">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                        <polyline points="17 8 12 3 7 8" />
+                                        <line x1="12" y1="3" x2="12" y2="15" />
+                                    </svg>
+                                </div>
+                                <p>Drop image here or <span class="tdz-link">browse files</span></p>
+                                <small>JPG · PNG · WEBP · AVIF</small>
+                            </div>
+                            <input type="file" id="compInput" accept="image/*,.avif" style="display:none"
+                                onchange="compLoad(this)">
+
+                            <div class="tool-controls" id="compControls" style="display:none">
+                                <div class="tool-preview-row">
+                                    <div class="tool-preview-box">
+                                        <p class="tp-label">Original — <span id="compOrigSize"></span></p>
+                                        <canvas id="compOrigCanvas"></canvas>
+                                    </div>
+                                    <div class="tool-preview-box">
+                                        <p class="tp-label">Compressed Preview — <span id="compOutSize"></span></p>
+                                        <canvas id="compOutCanvas"></canvas>
+                                    </div>
+                                </div>
+
+                                <div class="tool-fields" style="align-items:flex-end;">
+                                    <div class="tool-field-group">
+                                        <label for="compTargetSize">Target File Size <span class="opt-label">· KB / MB</span></label>
+                                        <div class="target-size-pair">
+                                            <input type="number" id="compTargetSize" min="5" max="99999" placeholder="e.g. 50" oninput="compSchedulePreview()">
+                                            <select id="compTargetUnit" onchange="compSchedulePreview()">
+                                                <option value="kb" selected>KB</option>
+                                                <option value="mb">MB</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="tool-field-group" style="flex:1;min-width:170px;">
+                                        <label for="compQual">Max Visual Quality: <strong id="compQualVal">85</strong>%</label>
+                                        <input type="range" id="compQual" min="20" max="100" value="85" oninput="compSchedulePreview()">
+                                    </div>
+                                    <div class="tool-field-group">
+                                        <label for="compFmt">Output Format</label>
+                                        <select id="compFmt" onchange="compSchedulePreview()">
+                                            <option value="image/jpeg" selected>JPG (Best Compatibility)</option>
+                                            <option value="image/webp">WEBP (Sharpest per KB)</option>
+                                            <option value="image/png">PNG (Lossless)</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="tool-chip-row">
+                                    <span class="tool-chip-label">Quick Targets:</span>
+                                    <button type="button" class="tool-size-chip" onclick="compSetTarget(20,'kb')">20 KB</button>
+                                    <button type="button" class="tool-size-chip" onclick="compSetTarget(50,'kb')">50 KB</button>
+                                    <button type="button" class="tool-size-chip" onclick="compSetTarget(100,'kb')">100 KB</button>
+                                    <button type="button" class="tool-size-chip" onclick="compSetTarget(200,'kb')">200 KB</button>
+                                    <button type="button" class="tool-size-chip subtle" onclick="compSetTarget('','kb')">Auto Quality</button>
+                                </div>
+
+                                <div class="comp-saving-badge" id="compSaving"></div>
+                                <div class="tool-btn-row">
+                                    <button type="button" class="tool-action-btn" id="compDownloadBtn" onclick="compDownload()">Download Compressed</button>
+                                    <button type="button" class="tool-crop-btn" onclick="compCrop()">Crop First</button>
+                                    <button type="button" class="tool-reset-btn" onclick="compReset()">Reset</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ③ FORMAT CONVERTER -->
+                    <div class="tool-panel" id="tool-convert">
+                        <div class="tool-inner">
+                            <div class="tool-fields"
+                                style="margin-bottom:18px;align-items:flex-end;flex-wrap:wrap;gap:14px;">
+                                <div class="tool-field-group" style="flex:1;min-width:230px;">
+                                    <label for="convFrom">Conversion Type</label>
+                                    <select id="convFrom" onchange="convUpdateAccept()">
+                                        <optgroup label="Documents &amp; Word / PDF">
+                                            <option value="docx2pdf">Word (.docx) → PDF</option>
+                                            <option value="pdf2docx">PDF → Word (.docx)</option>
+                                            <option value="docx2txt">Word (.docx) → Text (.txt)</option>
+                                            <option value="pdf2txt">PDF → Extract Text (.txt)</option>
+                                            <option value="txt2pdf">Text / Markdown (.txt/.md) → PDF</option>
+                                        </optgroup>
+                                        <optgroup label="Excel &amp; Spreadsheets">
+                                            <option value="xls2xlsx">Excel (.xls) → XLSX</option>
+                                            <option value="xlsx2xls">Excel (.xlsx) → XLS</option>
+                                            <option value="xlsx2csv">Excel (.xlsx / .xls) → CSV</option>
+                                            <option value="csv2xlsx">CSV → Excel (.xlsx)</option>
+                                            <option value="xlsx2pdf">Excel (.xlsx / .xls) → PDF</option>
+                                            <option value="xlsx2json">Excel / CSV → JSON</option>
+                                            <option value="json2xlsx">JSON → Excel (.xlsx)</option>
+                                            <option value="json2csv">JSON → CSV</option>
+                                        </optgroup>
+                                        <optgroup label="Images &amp; Graphics">
+                                            <option value="img2pdf" selected>Images (JPG/PNG/WEBP) → PDF</option>
+                                            <option value="pdf2jpg">PDF → JPG Images</option>
+                                            <option value="pdf2png">PDF → PNG Images</option>
+                                            <option value="heic2jpg">HEIC / iPhone → JPG</option>
+                                            <option value="heic2png">HEIC / iPhone → PNG</option>
+                                            <option value="svg2png">SVG Vector → PNG</option>
+                                            <option value="any2webp">Any Image → WEBP</option>
+                                            <option value="any2jpg">Any Image → JPG</option>
+                                            <option value="any2png">Any Image → PNG</option>
+                                        </optgroup>
+                                    </select>
+                                </div>
+                                <div class="tool-field-group" id="convTargetSizeGroup">
+                                    <label for="convTargetSize">Target Size</label>
+                                    <div class="target-size-pair">
+                                        <input type="number" id="convTargetSize" min="1" max="99999"
+                                            placeholder="e.g. 200" oninput="convTargetSizeHint()">
+                                        <select id="convTargetUnit" oninput="convTargetSizeHint()">
+                                            <option value="kb">KB</option>
+                                            <option value="mb">MB</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="tool-field-group" style="justify-content:flex-end;">
+                                    <span id="convTargetHint" class="conv-target-hint"></span>
+                                </div>
+                            </div>
+
+                            <div class="tool-drop-zone" id="convDrop" ondragover="toolDragOver(event,'convDrop')"
+                                ondragleave="toolDragLeave('convDrop')" ondrop="toolDrop(event,'convInput')"
+                                onclick="document.getElementById('convInput').click()">
+                                <div class="tdz-icon">
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.8">
+                                        <polyline points="17 1 21 5 17 9" />
+                                        <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                                        <polyline points="7 23 3 19 7 15" />
+                                        <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+                                    </svg>
+                                </div>
+                                <p id="convDropLabel">Drop file(s) here or <span class="tdz-link">browse files</span>
+                                </p>
+                                <small id="convDropHint">Queued sequentially so large batches stay responsive</small>
+                            </div>
+                            <input type="file" id="convInput" accept="image/*,.heic,.heif,.pdf,.avif"
+                                style="display:none" multiple onchange="convLoad(this.files)">
+
+                            <div id="convWorking" class="tool-working" style="display:none">
+                                <div class="tool-spinner"></div>
+                                <p id="convWorkingMsg">Queued for conversion...</p>
+                            </div>
+                            <div id="convOutputList" class="conv-output-list"></div>
+                        </div>
+                    </div>
+
+                    <!-- ④ PDF COMPRESSOR -->
+                    <div class="tool-panel" id="tool-pdfcomp">
+                        <div class="tool-inner">
+                            <div class="tool-notice">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <circle cx="12" cy="12" r="10" />
+                                    <line x1="12" y1="16" x2="12" y2="12" />
+                                    <line x1="12" y1="8" x2="12.01" y2="8" />
+                                </svg>
+                                <span>Compress scanned or multi-page PDFs to a target file size without losing text clarity.</span>
+                            </div>
+
+                            <div class="tool-drop-zone" id="pdfcompDrop" ondragover="toolDragOver(event,'pdfcompDrop')"
+                                ondragleave="toolDragLeave('pdfcompDrop')" ondrop="toolDrop(event,'pdfcompInput')"
+                                onclick="document.getElementById('pdfcompInput').click()">
+                                <div class="tdz-icon">
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.8">
+                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                        <polyline points="14 2 14 8 20 8" />
+                                    </svg>
+                                </div>
+                                <p>Drop PDF here or <span class="tdz-link">browse files</span></p>
+                                <small>PDF files only</small>
+                            </div>
+                            <input type="file" id="pdfcompInput" accept="application/pdf,.pdf" style="display:none"
+                                onchange="pdfcompLoad(this)">
+
+                            <div id="pdfcompControls" style="display:none">
+                                <div class="pdfcomp-info-bar">
+                                    <span id="pdfcompFileName">file.pdf</span>
+                                    <span class="pdfcomp-pages" id="pdfcompPages"></span>
+                                    <span class="pdfcomp-origsize" id="pdfcompOrigSize"></span>
+                                </div>
+
+                                <div class="tool-fields" style="flex-wrap:wrap;gap:16px;align-items:flex-end;">
+                                    <div class="tool-field-group">
+                                        <label for="pdfcompPreset">Compression Mode</label>
+                                        <select id="pdfcompPreset" onchange="pdfcompPresetChange()">
+                                            <option value="adaptive" selected>Smart Sharp Target (Preserve Text)</option>
+                                            <option value="screen">Screen / Web Compact</option>
+                                            <option value="ebook">eBook / Balanced Clarity</option>
+                                            <option value="print">Print High Resolution</option>
+                                            <option value="lossless">Lossless Structure Cleanup</option>
+                                            <option value="custom">Custom Quality Slider…</option>
+                                        </select>
+                                    </div>
+                                    <div class="tool-field-group" id="pdfcompCustomWrap" style="flex:1;display:none;">
+                                        <label for="pdfcompQual">Image Quality: <strong id="pdfcompQualVal">78</strong>%</label>
+                                        <input type="range" id="pdfcompQual" min="25" max="100" value="78" oninput="pdfcompQualUpdate()">
+                                    </div>
+                                    <div class="tool-field-group">
+                                        <label for="pdfcompTargetSize">Target File Size <span class="opt-label">(e.g. 200 KB)</span></label>
+                                        <div class="target-size-pair">
+                                            <input type="number" id="pdfcompTargetSize" min="20" placeholder="e.g. 200">
+                                            <select id="pdfcompTargetUnit">
+                                                <option value="kb" selected>KB</option>
+                                                <option value="mb">MB</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="tool-chip-row">
+                                    <span class="tool-chip-label">Quick PDF Targets:</span>
+                                    <button type="button" class="tool-size-chip" onclick="pdfcompSetTarget(100,'kb')">100 KB</button>
+                                    <button type="button" class="tool-size-chip" onclick="pdfcompSetTarget(200,'kb')">200 KB</button>
+                                    <button type="button" class="tool-size-chip" onclick="pdfcompSetTarget(500,'kb')">500 KB</button>
+                                    <button type="button" class="tool-size-chip" onclick="pdfcompSetTarget(1,'mb')">1 MB</button>
+                                    <button type="button" class="tool-size-chip subtle" onclick="pdfcompSetTarget('','kb')">Auto</button>
+                                </div>
+
+                                <div class="tool-btn-row">
+                                    <button type="button" class="tool-action-btn" id="pdfcompBtn"
+                                        onclick="pdfcompRun()">Compress PDF</button>
+                                    <button type="button" class="tool-reset-btn" onclick="pdfcompReset()">Reset</button>
+                                </div>
+
+                                <div id="pdfcompWorking" class="tool-working" style="display:none">
+                                    <div class="tool-spinner"></div>
+                                    <p id="pdfcompWorkingMsg">Compressing...</p>
+                                    <div class="pdfcomp-progress-wrap">
+                                        <div class="pdfcomp-progress-bar" id="pdfcompProgressBar"></div>
+                                    </div>
+                                </div>
+
+                                <div id="pdfcompResult" style="display:none;margin-top:18px;">
+                                    <div class="pdfcomp-result-card">
+                                        <div class="pdfcomp-result-row">
+                                            <span class="pdfcomp-result-label">Original</span>
+                                            <span class="pdfcomp-result-val" id="pdfcompResultOrig">—</span>
+                                        </div>
+                                        <div class="pdfcomp-result-row">
+                                            <span class="pdfcomp-result-label">Compressed</span>
+                                            <span class="pdfcomp-result-val" id="pdfcompResultNew">—</span>
+                                        </div>
+                                        <div class="pdfcomp-result-row">
+                                            <span class="pdfcomp-result-label">Saved</span>
+                                            <span class="pdfcomp-result-val pdfcomp-saved"
+                                                id="pdfcompResultSaved">—</span>
+                                        </div>
+                                    </div>
+                                    <div id="pdfcompDownloadWrap" style="margin-top:16px;"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ⑤ PDF MERGER -->
+                    <div class="tool-panel" id="tool-pdfmerge">
+                        <div class="tool-inner">
+                            <div class="tool-drop-zone" id="pdfmergeDrop" ondragover="toolDragOver(event,'pdfmergeDrop')"
+                                ondragleave="toolDragLeave('pdfmergeDrop')" ondrop="toolDrop(event,'pdfmergeInput')"
+                                onclick="document.getElementById('pdfmergeInput').click()">
+                                <div class="tdz-icon">
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+                                    </svg>
+                                </div>
+                                <p>Drop multiple PDFs here or <span class="tdz-link">browse files</span></p>
+                                <small>Combine forms, certificates &amp; marksheets in exact page order</small>
+                            </div>
+                            <input type="file" id="pdfmergeInput" accept="application/pdf,.pdf" multiple style="display:none" onchange="pdfmergeAddFiles(this.files)">
+
+                            <div id="pdfmergeControls" style="display:none;">
+                                <div id="pdfmergeList" class="pdf-queue-list"></div>
+                                <div class="tool-btn-row" style="margin-top:16px;">
+                                    <button type="button" class="tool-action-btn" onclick="pdfmergeRun()">Merge PDFs &amp; Download</button>
+                                    <button type="button" class="tool-crop-btn" onclick="document.getElementById('pdfmergeInput').click()">+ Add More PDFs</button>
+                                    <button type="button" class="tool-reset-btn" onclick="pdfmergeReset()">Clear All</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ⑥ PDF SPLITTER -->
+                    <div class="tool-panel" id="tool-pdfsplit">
+                        <div class="tool-inner">
+                            <div class="tool-drop-zone" id="pdfsplitDrop" ondragover="toolDragOver(event,'pdfsplitDrop')"
+                                ondragleave="toolDragLeave('pdfsplitDrop')" ondrop="toolDrop(event,'pdfsplitInput')"
+                                onclick="document.getElementById('pdfsplitInput').click()">
+                                <div class="tdz-icon">
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/>
+                                    </svg>
+                                </div>
+                                <p>Drop PDF to split or <span class="tdz-link">browse file</span></p>
+                                <small>Extract exact page ranges (e.g. 1-3, 5) or burst every page as individual PDF / ZIP</small>
+                            </div>
+                            <input type="file" id="pdfsplitInput" accept="application/pdf,.pdf" style="display:none" onchange="pdfsplitLoad(this)">
+
+                            <div id="pdfsplitControls" style="display:none;">
+                                <div class="pdfcomp-info-bar">
+                                    <span id="pdfsplitFileName">file.pdf</span>
+                                    <span class="pdfcomp-pages" id="pdfsplitPages">0 pages</span>
+                                    <span class="pdfcomp-origsize" id="pdfsplitSize">0 KB</span>
+                                </div>
+
+                                <div class="tool-fields">
+                                    <div class="tool-field-group">
+                                        <label for="pdfsplitMode">Split Mode</label>
+                                        <select id="pdfsplitMode" onchange="pdfsplitModeChange()">
+                                            <option value="range" selected>Extract Page Range(s) into 1 PDF</option>
+                                            <option value="groups">Separate PDF per Comma Group (e.g. 1-2, 3-5)</option>
+                                            <option value="all">Burst Every Page (ZIP Archive)</option>
+                                        </select>
+                                    </div>
+                                    <div class="tool-field-group" id="pdfsplitRangeWrap" style="flex:1;min-width:220px;">
+                                        <label for="pdfsplitRanges">Pages / Ranges</label>
+                                        <input type="text" id="pdfsplitRanges" placeholder="e.g. 1-3, 5, 7-9">
+                                    </div>
+                                </div>
+
+                                <div class="tool-btn-row">
+                                    <button type="button" class="tool-action-btn" onclick="pdfsplitRun()">Split &amp; Generate PDF(s)</button>
+                                    <button type="button" class="tool-reset-btn" onclick="pdfsplitReset()">Reset</button>
+                                </div>
+                                <div id="pdfsplitOutputList" class="conv-output-list" style="margin-top:16px;"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ⑦ PDF UNLOCKER & WATERMARK -->
+                    <div class="tool-panel" id="tool-pdfunlock">
+                        <div class="tool-inner">
+                            <div class="tool-notice">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>
+                                </svg>
+                                <span>Strip print/copy owner restrictions instantly, unlock open-password PDFs (enter your PDF password once), or stamp custom text watermarks — 100% locally in your browser.</span>
+                            </div>
+
+                            <div class="tool-drop-zone" id="pdfunlockDrop" ondragover="toolDragOver(event,'pdfunlockDrop')"
+                                ondragleave="toolDragLeave('pdfunlockDrop')" ondrop="toolDrop(event,'pdfunlockInput')"
+                                onclick="document.getElementById('pdfunlockInput').click()">
+                                <div class="tdz-icon">
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                                    </svg>
+                                </div>
+                                <p>Drop protected PDF here or <span class="tdz-link">browse file</span></p>
+                                <small>Supports Aadhaar / bank statement password unlock &amp; restriction removal</small>
+                            </div>
+                            <input type="file" id="pdfunlockInput" accept="application/pdf,.pdf" style="display:none" onchange="pdfunlockLoad(this)">
+
+                            <div id="pdfunlockControls" style="display:none;">
+                                <div class="pdfcomp-info-bar">
+                                    <span id="pdfunlockFileName">protected.pdf</span>
+                                    <span class="pdfcomp-origsize" id="pdfunlockOrigSize">0 KB</span>
+                                </div>
+
+                                <div class="tool-fields">
+                                    <div class="tool-field-group">
+                                        <label for="pdfunlockAction">Operation</label>
+                                        <select id="pdfunlockAction" onchange="pdfunlockActionChange()">
+                                            <option value="unlock" selected>Unlock PDF (Remove Password &amp; Restrictions)</option>
+                                            <option value="watermark">Add Diagonal Watermark Stamp</option>
+                                        </select>
+                                    </div>
+                                    <div class="tool-field-group" id="pdfunlockPassWrap" style="flex:1;min-width:210px;">
+                                        <label for="pdfunlockPass">PDF Password</label>
+                                        <input type="text" id="pdfunlockPass" placeholder="Enter password if document is locked" autocomplete="off">
+                                    </div>
+                                    <div class="tool-field-group" id="pdfunlockWmWrap" style="flex:1;min-width:210px;display:none;">
+                                        <label for="pdfunlockWmText">Watermark Text</label>
+                                        <input type="text" id="pdfunlockWmText" placeholder="e.g. VERIFIED COPY — VERMA ENTERPRISES">
+                                    </div>
+                                </div>
+
+                                <div class="tool-btn-row">
+                                    <button type="button" class="tool-action-btn" id="pdfunlockBtn" onclick="pdfunlockRun()">Unlock &amp; Download Clean PDF</button>
+                                    <button type="button" class="tool-reset-btn" onclick="pdfunlockReset()">Reset</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ⑧ PDF PAGE ORGANIZER (ROTATE / REMOVE) -->
+                    <div class="tool-panel" id="tool-pdforg">
+                        <div class="tool-inner">
+                            <div class="tool-drop-zone" id="pdforgDrop" ondragover="toolDragOver(event,'pdforgDrop')"
+                                ondragleave="toolDragLeave('pdforgDrop')" ondrop="toolDrop(event,'pdforgInput')"
+                                onclick="document.getElementById('pdforgInput').click()">
+                                <div class="tdz-icon">
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="9" rx="1"/><rect x="3" y="15" width="18" height="6" rx="1"/>
+                                    </svg>
+                                </div>
+                                <p>Drop PDF to rotate or delete pages or <span class="tdz-link">browse file</span></p>
+                                <small>Rotate upside-down scans 90°/180° and remove blank pages</small>
+                            </div>
+                            <input type="file" id="pdforgInput" accept="application/pdf,.pdf" style="display:none" onchange="pdforgLoad(this)">
+
+                            <div id="pdforgControls" style="display:none;">
+                                <div class="pdfcomp-info-bar">
+                                    <span id="pdforgFileName">document.pdf</span>
+                                    <span class="pdfcomp-pages" id="pdforgPages">0 pages</span>
+                                    <button type="button" class="tool-size-chip" onclick="pdforgRotateAll()">Rotate All +90°</button>
+                                </div>
+                                <div id="pdforgGrid" class="pdforg-grid"></div>
+                                <div class="tool-btn-row" style="margin-top:16px;">
+                                    <button type="button" class="tool-action-btn" onclick="pdforgExport()">Export Organized PDF</button>
+                                    <button type="button" class="tool-reset-btn" onclick="pdforgReset()">Reset</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ⑨ BG REMOVER -->
+                    <div class="tool-panel" id="tool-bgremover">
+                        <div class="tool-inner tool-centered-panel">
+                            <h3>External Background Removers</h3>
+                            <p class="tools-section-sub" style="margin:8px auto 24px;max-width:480px;">
+                                Launch a trusted background removal partner in a new tab. Your photos stay private.
+                            </p>
+                            <div class="bg-redirect-grid">
+                                <a href="https://www.remove.bg" target="_blank" rel="noopener noreferrer"
+                                    class="bg-redirect-card">
+                                    <strong>remove.bg</strong>
+                                    <small>HD cutout · Instant</small>
+                                </a>
+                                <a href="https://www.erase.bg" target="_blank" rel="noopener noreferrer"
+                                    class="bg-redirect-card">
+                                    <strong>erase.bg</strong>
+                                    <small>Free · No signup</small>
+                                </a>
+                                <a href="https://www.photoroom.com/tools/background-remover" target="_blank"
+                                    rel="noopener noreferrer" class="bg-redirect-card">
+                                    <strong>PhotoRoom</strong>
+                                    <small>Passport studio white BG</small>
+                                </a>
+                                <a href="https://www.canva.com/features/background-remover/" target="_blank"
+                                    rel="noopener noreferrer" class="bg-redirect-card">
+                                    <strong>Canva Tool</strong>
+                                    <small>One-click photo cutout</small>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </section>
+
+        <!-- ── SERVICES SECTION (#servicesSection) ── -->
+        <section id="servicesSection" class="landing-section services-section">
+            <div class="container">
+                <div class="section-header-row">
+                    <div>
+                        <div class="section-label">Service Catalog</div>
+                        <h2 class="section-title">Browse &amp; Apply Online</h2>
+                    </div>
+
+                    <div class="catalog-search-wrap">
+                        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <path d="m21 21-4.3-4.3"></path>
+                        </svg>
+                        <input type="text" id="catalogSearchInput" placeholder="Filter services or documents..."
+                            autocomplete="off" oninput="handleSearchInput(this.value)"
+                            onkeydown="handleSearchKeydown(event)">
+                        <button type="button" class="search-clear-btn hidden" id="catalogSearchClear"
+                            onclick="clearServiceSearch()" aria-label="Clear search">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.2">
+                                <path d="M18 6 6 18M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="categoryTabs" class="category-tabs-bar">
+                    <span class="skel skel-pill"></span>
+                    <span class="skel skel-pill"></span>
+                    <span class="skel skel-pill"></span>
+                    <span class="skel skel-pill"></span>
+                </div>
+
+                <div id="services" class="services-grid"></div>
+            </div>
+        </section>
+
+        <!-- Marriage Cards Sliding Showcase -->
+        <section id="shaadiCardsSection" class="landing-section sc-section">
+            <div class="container">
+                <div class="section-header-row sc-header-row">
+                    <div>
+                        <div class="section-label">Wedding Stationery</div>
+                        <h2 class="section-title">Shaadi &amp; Marriage Card Samples</h2>
+                        <p class="sc-sub-text">All cards preview in a uniform showcase. Click any card for full specs, actual print dimensions, stock &amp; direct ordering.</p>
+                    </div>
+                    <div class="sc-controls-wrap">
+                        <div class="sc-search-box">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                            <input type="text" id="cardSearchInput" placeholder="Search card name, size, code..." oninput="filterMarriageCards(this.value)">
+                        </div>
+                        <div class="sc-nav-btns">
+                            <button type="button" class="sc-ctrl-btn" onclick="stepCardSlider(-1)" aria-label="Previous cards" title="Slide Left">‹</button>
+                            <button type="button" class="sc-ctrl-btn sc-play-btn" id="scAutoToggleBtn" onclick="toggleCardAutoSlide()" aria-label="Pause auto slide" title="Pause / Resume Slider">❚❚</button>
+                            <button type="button" class="sc-ctrl-btn" onclick="stepCardSlider(1)" aria-label="Next cards" title="Slide Right">›</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sc-slider-shell" id="shaadiSliderShell">
+                    <div class="sc-viewport" id="shaadiCardsViewport">
+                        <div class="sc-track" id="shaadiCardsTrack"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- About section -->
+        <section id="aboutSection" class="landing-section about-section">
+            <div class="container">
+                <div class="section-label">Who We Are</div>
+                <h2 class="section-title">Transparent Pricing, Verified Execution</h2>
+
+                <div class="glass-box">
+                    <p>
+                        Verma Enterprises is West Champaran's trusted digital documentation &amp; CSC centre, open
+                        Monday to Sunday. Every fee breakdown is shown clearly upfront and every submitted application
+                        updates live until completion.
+                    </p>
+
+                    <div class="about-features">
+                        <div class="about-feature">
+                            <span class="af-icon">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11" />
+                                </svg>
+                            </span>
+                            <div>
+                                <strong>Government &amp; CSC Services</strong>
+                                <small>Certificates, PAN, Passport</small>
+                            </div>
+                        </div>
+                        <div class="about-feature">
+                            <span class="af-icon">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                                    <path d="M6 12v5c3 3 9 3 12 0v-5" />
+                                </svg>
+                            </span>
+                            <div>
+                                <strong>Education Support</strong>
+                                <small>Admissions, Scholarships, Exams</small>
+                            </div>
+                        </div>
+                        <div class="about-feature">
+                            <span class="af-icon">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <polyline points="6 9 6 2 18 2 18 9" />
+                                    <path
+                                        d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                                    <rect x="6" y="14" width="12" height="8" />
+                                </svg>
+                            </span>
+                            <div>
+                                <strong>Printing &amp; ID Cards</strong>
+                                <small>PVC Cards, Lamination, Scanning</small>
+                            </div>
+                        </div>
+                        <div class="about-feature">
+                            <span class="af-icon">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                                </svg>
+                            </span>
+                            <div>
+                                <strong>Pension &amp; Utility Desk</strong>
+                                <small>Bill Payments &amp; Welfare Schemes</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ── CONTACT / FOOTER (#contactSection) ── -->
+        <footer id="contactSection" class="footer-contact">
+            <div class="container">
+                <div class="footer-grid">
+                    <div class="footer-box">
+                        <h4>Call or WhatsApp</h4>
+                        <p><a href="tel:+919546853220">+91 95468 53220</a> · Mon–Sun (10 AM – 7 PM)</p>
+                    </div>
+                    <div class="footer-box">
+                        <h4>Email Support</h4>
+                        <p><a href="mailto:vermaenterprises220@gmail.com">vermaenterprises220@gmail.com</a></p>
+                    </div>
+                    <div class="footer-box">
+                        <h4>Visit Our Centre</h4>
+                        <p>Dasarthapur Chowk, Mangalpur Road, West Champaran, Bihar — 845105</p>
+                    </div>
+                </div>
+                <div class="footer-bottom">
+                    <p class="footer-copy">© 2026 Verma Enterprises · All Rights Reserved</p>
+                </div>
+            </div>
+        </footer>
+
+    </div>
+
+    <!-- TABBED AUTH MODAL (#authPage) -->
+    <div id="authPage" class="modal hidden" onclick="handleModalBackdropClick(event,'authPage')">
+        <div class="auth-card" id="authCard">
+            <button type="button" class="modal-close-btn auth-close-btn" onclick="closeLoginModal()" aria-label="Close">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+            </button>
+
+            <div class="auth-tabs">
+                <button type="button" class="auth-tab-btn active" id="authTabSignIn"
+                    onclick="switchAuthMode('login')">Sign In</button>
+                <button type="button" class="auth-tab-btn" id="authTabRegister"
+                    onclick="switchAuthMode('register')">Create Account</button>
             </div>
 
-            <!-- ── Tool panels ─────────────────────────────── -->
-            <div class="tools-panel-wrap">
-
-                <!-- ① IMAGE RESIZER -->
-                <div class="tool-panel active" id="tool-resizer">
-                    <div class="tool-inner">
-                        <div class="tool-drop-zone" id="resizerDrop" ondragover="toolDragOver(event,'resizerDrop')"
-                            ondragleave="toolDragLeave('resizerDrop')" ondrop="toolDrop(event,'resizerInput')"
-                            onclick="document.getElementById('resizerInput').click()">
-                            <div class="tdz-icon">🖼️</div>
-                            <p>Drop image here or <span class="tdz-link">browse</span></p>
-                            <small>JPG · PNG · WEBP · HEIC</small>
-                        </div>
-                        <input type="file" id="resizerInput" accept="image/*,.heic,.heif" style="display:none"
-                            onchange="resizerLoad(this)">
-
-                        <div class="tool-controls" id="resizerControls" style="display:none">
-                            <div class="tool-preview-row">
-                                <div class="tool-preview-box">
-                                    <p class="tp-label">Original</p>
-                                    <canvas id="resizerOrigCanvas"></canvas>
-                                    <small id="resizerOrigSize"></small>
-                                </div>
-                                <div class="tool-preview-box">
-                                    <p class="tp-label">Preview</p>
-                                    <canvas id="resizerOutCanvas"></canvas>
-                                    <small id="resizerOutSize"></small>
-                                </div>
-                            </div>
-
-                            <div class="tool-fields">
-                                <div class="tool-field-group">
-                                    <label>Mode</label>
-                                    <select id="resizerMode" onchange="resizerPreview()">
-                                        <option value="px">Pixels</option>
-                                        <option value="pct">Percentage</option>
-                                    </select>
-                                </div>
-                                <div class="tool-field-group">
-                                    <label>Width (px)</label>
-                                    <input type="number" id="resizerW" min="1"
-                                        oninput="resizerSyncAR('w');resizerUpdateHint()">
-                                </div>
-                                <div class="tool-field-group">
-                                    <label>Height (px)</label>
-                                    <input type="number" id="resizerH" min="1"
-                                        oninput="resizerSyncAR('h');resizerUpdateHint()">
-                                </div>
-                                <div class="tool-field-group tool-field-check">
-                                    <label><input type="checkbox" id="resizerAR" checked> Keep ratio</label>
-                                </div>
-                                <div class="tool-field-group">
-                                    <label>Format</label>
-                                    <select id="resizerFmt">
-                                        <option value="image/jpeg">JPG</option>
-                                        <option value="image/png">PNG</option>
-                                        <option value="image/webp">WEBP</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="resizer-dim-hint" id="resizerDimHint"></div>
-                            <button class="tool-action-btn" onclick="resizerDownload()">⬇️ Download Resized
-                                Image</button>
-                            <button class="tool-crop-btn" onclick="resizerCrop()">✂️ Crop First</button>
-                            <button class="tool-reset-btn" onclick="resizerReset()">↺ Reset</button>
-                        </div>
-                    </div>
-                </div><!-- /#tool-resizer -->
-
-                <!-- ② BG REMOVER — redirects to free external tools -->
-                <div class="tool-panel" id="tool-bgremover">
-                    <div class="tool-inner" style="text-align:center;padding:36px 24px;">
-                        <div style="font-size:52px;margin-bottom:16px;">✂️</div>
-                        <h3
-                            style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;margin-bottom:8px;">
-                            Background Remover</h3>
-                        <p
-                            style="font-family:'DM Sans',sans-serif;font-size:14px;color:rgba(255,255,255,.55);margin-bottom:28px;max-width:420px;margin-left:auto;margin-right:auto;line-height:1.6;">
-                            Click any free tool below — your image opens directly on their site, background removed
-                            instantly. 100% free, no signup needed.
-                        </p>
-                        <div style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center;">
-                            <a href="https://www.remove.bg" target="_blank" rel="noopener noreferrer"
-                                class="bg-redirect-btn" style="background:linear-gradient(135deg,#6c63ff,#4f46e5);">
-                                <span style="font-size:20px;">🎨</span>
-                                <div>
-                                    <strong>remove.bg</strong>
-                                    <small>Most popular · HD quality</small>
-                                </div>
-                            </a>
-                            <a href="https://www.canva.com/features/background-remover/" target="_blank"
-                                rel="noopener noreferrer" class="bg-redirect-btn"
-                                style="background:linear-gradient(135deg,#00c4cc,#0097a7);">
-                                <span style="font-size:20px;">🖌️</span>
-                                <div>
-                                    <strong>Canva BG Remover</strong>
-                                    <small>Free · No signup for 1 use</small>
-                                </div>
-                            </a>
-                            <a href="https://www.erase.bg" target="_blank" rel="noopener noreferrer"
-                                class="bg-redirect-btn" style="background:linear-gradient(135deg,#f97316,#ea580c);">
-                                <span style="font-size:20px;">⚡</span>
-                                <div>
-                                    <strong>erase.bg</strong>
-                                    <small>Fast · No signup needed</small>
-                                </div>
-                            </a>
-                            <a href="https://www.photoroom.com/tools/background-remover" target="_blank"
-                                rel="noopener noreferrer" class="bg-redirect-btn"
-                                style="background:linear-gradient(135deg,#22c55e,#16a34a);">
-                                <span style="font-size:20px;">📸</span>
-                                <div>
-                                    <strong>PhotoRoom</strong>
-                                    <small>Free tier · AI powered</small>
-                                </div>
-                            </a>
-                        </div>
-                        <p
-                            style="font-family:'DM Sans',sans-serif;font-size:12px;color:rgba(255,255,255,.3);margin-top:24px;">
-                            Opens in a new tab · Your images stay private on their servers
-                        </p>
-                    </div>
-                </div><!-- /#tool-bgremover -->
-
-                <!-- ③ IMAGE COMPRESSOR -->
-                <div class="tool-panel" id="tool-compress">
-                    <div class="tool-inner">
-                        <div class="tool-drop-zone" id="compDrop" ondragover="toolDragOver(event,'compDrop')"
-                            ondragleave="toolDragLeave('compDrop')" ondrop="toolDrop(event,'compInput')"
-                            onclick="document.getElementById('compInput').click()">
-                            <div class="tdz-icon">📦</div>
-                            <p>Drop image here or <span class="tdz-link">browse</span></p>
-                            <small>JPG · PNG · WEBP</small>
-                        </div>
-                        <input type="file" id="compInput" accept="image/*" style="display:none"
-                            onchange="compLoad(this)">
-
-                        <div class="tool-controls" id="compControls" style="display:none">
-                            <div class="tool-preview-row">
-                                <div class="tool-preview-box">
-                                    <p class="tp-label">Original — <span id="compOrigSize"></span></p>
-                                    <canvas id="compOrigCanvas"></canvas>
-                                </div>
-                                <div class="tool-preview-box">
-                                    <p class="tp-label">Compressed — <span id="compOutSize"></span></p>
-                                    <canvas id="compOutCanvas"></canvas>
-                                </div>
-                            </div>
-                            <div class="tool-fields">
-                                <div class="tool-field-group" style="flex:1">
-                                    <label>Quality: <strong id="compQualVal">80</strong>%</label>
-                                    <input type="range" id="compQual" min="10" max="100" value="80"
-                                        oninput="compPreview()">
-                                </div>
-                                <div class="tool-field-group">
-                                    <label>Format</label>
-                                    <select id="compFmt" onchange="compPreview()">
-                                        <option value="image/jpeg">JPG</option>
-                                        <option value="image/webp">WEBP</option>
-                                        <option value="image/png">PNG</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="comp-saving-badge" id="compSaving"></div>
-                            <button class="tool-action-btn" onclick="compDownload()">⬇️ Download Compressed</button>
-                            <button class="tool-crop-btn" onclick="compCrop()">✂️ Crop First</button>
-                            <button class="tool-reset-btn" onclick="compReset()">↺ Reset</button>
-                        </div>
-                    </div>
-                </div><!-- /#tool-compress -->
-
-                <!-- ④ CONVERTER -->
-                <div class="tool-panel" id="tool-convert">
-                    <div class="tool-inner">
-                        <div class="tool-fields"
-                            style="margin-bottom:18px;align-items:flex-end;flex-wrap:wrap;gap:14px;">
-                            <div class="tool-field-group">
-                                <label>Convert from</label>
-                                <select id="convFrom" onchange="convUpdateAccept()">
-                                    <option value="img2pdf">Image → PDF</option>
-                                    <option value="pdf2jpg">PDF → JPG</option>
-                                    <option value="heic2jpg">HEIC → JPG</option>
-                                    <option value="jpg2png">JPG → PNG</option>
-                                    <option value="png2jpg">PNG → JPG</option>
-                                    <option value="any2webp">Image → WEBP</option>
-                                    <option value="any2jpg">Image → JPG</option>
-                                </select>
-                            </div>
-                            <!-- Target file size (optional) -->
-                            <div class="tool-field-group" id="convTargetSizeGroup">
-                                <label>Target size <span style="font-weight:400;opacity:.6;">(optional)</span></label>
-                                <div style="display:flex;gap:6px;align-items:center;">
-                                    <input type="number" id="convTargetSize" min="1" max="99999" placeholder="e.g. 500"
-                                        style="min-width:90px;width:90px;" oninput="convTargetSizeHint()">
-                                    <select id="convTargetUnit" style="min-width:70px;" oninput="convTargetSizeHint()">
-                                        <option value="kb">KB</option>
-                                        <option value="mb">MB</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="tool-field-group" style="justify-content:flex-end;padding-bottom:2px;">
-                                <span id="convTargetHint" class="conv-target-hint"></span>
-                            </div>
-                        </div>
-
-                        <div class="tool-drop-zone" id="convDrop" ondragover="toolDragOver(event,'convDrop')"
-                            ondragleave="toolDragLeave('convDrop')" ondrop="toolDrop(event,'convInput')"
-                            onclick="document.getElementById('convInput').click()">
-                            <div class="tdz-icon">🔄</div>
-                            <p id="convDropLabel">Drop file here or <span class="tdz-link">browse</span></p>
-                            <small id="convDropHint">Select a conversion type above first</small>
-                        </div>
-                        <input type="file" id="convInput" accept="image/*,.heic,.heif,.pdf" style="display:none"
-                            multiple onchange="convLoad(this.files)">
-
-                        <div id="convWorking" class="tool-working" style="display:none">
-                            <div class="tool-spinner"></div>
-                            <p id="convWorkingMsg">Converting…</p>
-                        </div>
-
-                        <!-- Output list: each converted file gets a download row -->
-                        <div id="convOutputList" class="conv-output-list"></div>
-                    </div>
-                </div><!-- /#tool-convert -->
-
-            </div><!-- /.tools-panel-wrap -->
-
-            <!-- ⑤ PDF COMPRESSOR -->
-            <div class="tool-panel" id="tool-pdfcomp">
-                <div class="tool-inner">
-
-                    <div class="tool-notice">
-                        <span>ℹ️</span>
-                        <span>PDF compression works by re-rendering each page at your chosen quality. <br>Text and
-                            vector
-                            elements remain sharp — only embedded <br>images are compressed. Pure text PDFs may see
-                            minimal size change.</span>
-                    </div>
-
-                    <!-- Drop zone -->
-                    <div class="tool-drop-zone" id="pdfcompDrop" ondragover="toolDragOver(event,'pdfcompDrop')"
-                        ondragleave="toolDragLeave('pdfcompDrop')" ondrop="toolDrop(event,'pdfcompInput')"
-                        onclick="document.getElementById('pdfcompInput').click()">
-                        <div class="tdz-icon">📄</div>
-                        <p>Drop PDF here or <span class="tdz-link">browse</span></p>
-                        <small>PDF files only · All pages processed</small>
-                    </div>
-                    <input type="file" id="pdfcompInput" accept="application/pdf,.pdf" style="display:none"
-                        onchange="pdfcompLoad(this)">
-
-                    <!-- Controls (hidden until file loaded) -->
-                    <div id="pdfcompControls" style="display:none">
-
-                        <!-- File info bar -->
-                        <div class="pdfcomp-info-bar">
-                            <span id="pdfcompFileName">file.pdf</span>
-                            <span class="pdfcomp-pages" id="pdfcompPages"></span>
-                            <span class="pdfcomp-origsize" id="pdfcompOrigSize"></span>
-                        </div>
-
-                        <div class="tool-fields" style="flex-wrap:wrap;gap:18px;align-items:flex-end;">
-                            <!-- Quality preset -->
-                            <div class="tool-field-group">
-                                <label>Quality Preset</label>
-                                <select id="pdfcompPreset" onchange="pdfcompPresetChange()">
-                                    <option value="screen">Screen / Web (smallest)</option>
-                                    <option value="ebook" selected>eBook / Balanced</option>
-                                    <option value="print">Print Quality</option>
-                                    <option value="custom">Custom…</option>
-                                </select>
-                            </div>
-                            <!-- Custom quality slider (hidden unless Custom chosen) -->
-                            <div class="tool-field-group" id="pdfcompCustomWrap" style="flex:1;display:none;">
-                                <label>Image Quality: <strong id="pdfcompQualVal">75</strong>%</label>
-                                <input type="range" id="pdfcompQual" min="10" max="100" value="75"
-                                    oninput="pdfcompQualUpdate()">
-                            </div>
-                            <!-- Target size (optional) -->
-                            <div class="tool-field-group">
-                                <label>Target size <span style="font-weight:400;opacity:.6;">(optional)</span></label>
-                                <div style="display:flex;gap:6px;">
-                                    <input type="number" id="pdfcompTargetSize" min="1" placeholder="e.g. 2"
-                                        style="min-width:80px;width:80px;">
-                                    <select id="pdfcompTargetUnit" style="min-width:70px;">
-                                        <option value="mb">MB</option>
-                                        <option value="kb">KB</option>
-                                    </select>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Compress button -->
-                        <button class="tool-action-btn" id="pdfcompBtn" onclick="pdfcompRun()">
-                            📉 Compress PDF
-                        </button>
-                        <button class="tool-reset-btn" onclick="pdfcompReset()">↺ Reset</button>
-
-                        <!-- Progress / working -->
-                        <div id="pdfcompWorking" class="tool-working" style="display:none">
-                            <div class="tool-spinner"></div>
-                            <p id="pdfcompWorkingMsg">Compressing…</p>
-                            <!-- Progress bar -->
-                            <div class="pdfcomp-progress-wrap">
-                                <div class="pdfcomp-progress-bar" id="pdfcompProgressBar"></div>
-                            </div>
-                        </div>
-
-                        <!-- Result -->
-                        <div id="pdfcompResult" style="display:none;margin-top:18px;">
-                            <div class="pdfcomp-result-card">
-                                <div class="pdfcomp-result-row">
-                                    <span class="pdfcomp-result-label">Original</span>
-                                    <span class="pdfcomp-result-val" id="pdfcompResultOrig">—</span>
-                                </div>
-                                <div class="pdfcomp-result-row">
-                                    <span class="pdfcomp-result-label">Compressed</span>
-                                    <span class="pdfcomp-result-val" id="pdfcompResultNew">—</span>
-                                </div>
-                                <div class="pdfcomp-result-row">
-                                    <span class="pdfcomp-result-label">Saved</span>
-                                    <span class="pdfcomp-result-val pdfcomp-saved" id="pdfcompResultSaved">—</span>
-                                </div>
-                            </div>
-                            <div id="pdfcompDownloadWrap" style="margin-top:16px;"></div>
-                        </div>
-
-                    </div><!-- /#pdfcompControls -->
-
-                </div>
-            </div><!-- /#tool-pdfcomp -->
-
-        </section><!-- /#toolsSection -->
-
-
-
-        <!-- ══════════════════════════════════════════
-             ABOUT SECTION  (#aboutSection)
-        ═══════════════════════════════════════════ -->
-        <section id="aboutSection" class="landing-section">
-
-            <div class="section-label">Who We Are</div>
-            <h2 class="section-title">About Us</h2>
-
-            <div class="glass-box">
-                <p>
-                    Verma Enterprises provides professional digital services,
-                    documentation support, online applications,
-                    printing, ID cards, government services,
-                    education services and more — all delivered
-                    with speed, accuracy, and full transparency.
-                </p>
-
-                <!-- Service category feature highlights -->
-                <div class="about-features">
-                    <div class="about-feature">
-                        <span class="af-icon">🏛️</span>
-                        <span>Government Services</span>
-                    </div>
-                    <div class="about-feature">
-                        <span class="af-icon">🎓</span>
-                        <span>Education Support</span>
-                    </div>
-                    <div class="about-feature">
-                        <span class="af-icon">🖨️</span>
-                        <span>Printing &amp; ID Cards</span>
-                    </div>
-                    <div class="about-feature">
-                        <span class="af-icon">🏥</span>
-                        <span>Pension &amp; Welfare</span>
-                    </div>
-                </div>
-
-            </div><!-- /.glass-box -->
-
-        </section><!-- /#aboutSection -->
-
-
-        <!-- ══════════════════════════════════════════
-             SERVICES SECTION  (#servicesSection)
-             ─────────────────────────────────────────
-        ═══════════════════════════════════════════ -->
-        <section id="servicesSection" class="landing-section">
-
-            <div class="section-label">What We Offer</div>
-            <h2 class="section-title">Our Services</h2>
-
-            <!-- Category filter tabs — built and injected by buildCategoryTabs() -->
-            <div id="categoryTabs" class="category-tabs-bar"></div>
-
-            <!-- Service cards grid — populated by renderUserServices() -->
-            <div id="services" class="services-grid"></div>
-
-        </section><!-- /#servicesSection -->
-
-
-        <!-- ══════════════════════════════════════════
-             CONTACT / FOOTER  (#contactSection)
-        ═══════════════════════════════════════════ -->
-        <footer id="contactSection" class="footer-contact">
-
-            <div class="footer-grid">
-
-                <div class="footer-box">
-                    <h4>📞 Call Us</h4>
-                    <p>+91 95468 53220</p>
-                </div>
-
-                <div class="footer-box">
-                    <h4>✉️ Email</h4>
-                    <p>vermaenterprises220@gmail.com</p>
-                </div>
-
-                <div class="footer-box">
-                    <h4>📍 Location</h4>
-                    <p>Dasarthapur Chowk, Mangalpur Road,<br>West Champaran, Bihar, 845105</p>
-                </div>
-
-            </div><!-- /.footer-grid -->
-
-            <p class="footer-copy">
-                © 2026 Verma Enterprises · All Rights Reserved
-            </p>
-
-        </footer><!-- /#contactSection -->
-
-    </div><!-- /#publicSite -->
-
-
-    <!-- =============================================
-         LOGIN / REGISTER MODAL  (#authPage)
-         ─────────────────────────────────────────────
-    ============================================= -->
-    <div id="authPage" class="modal hidden" onclick="handleModalBackdropClick(event,'authPage')">
-
-        <div class="auth-card" id="authCard">
-
-            <!-- Close button — top-right corner of the card -->
-            <button class="auth-close-btn" onclick="closeLoginModal()" aria-label="Close">✕</button>
-
-            <!-- ── LOGIN FACE — front of flip card ──── -->
-            <div class="auth-face auth-front">
-
+            <div class="auth-face auth-front" id="authLoginPanel">
                 <div class="auth-header">
                     <h2>Welcome Back</h2>
-                    <p>Sign in to your account</p>
+                    <p>Sign in to submit documents and track orders live.</p>
                 </div>
 
-                <!-- Identifier: accepts email address or 10-digit mobile number -->
-                <div class="auth-field-wrap">
-                    <span class="auth-field-icon">👤</span>
-                    <input id="loginIdentifier" type="text" placeholder="Email or Mobile">
+                <div id="loginCredentialsStep">
+                    <div class="auth-field-wrap">
+                        <span class="auth-field-icon">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                                <circle cx="12" cy="7" r="4" />
+                            </svg>
+                        </span>
+                        <input id="loginIdentifier" type="text" placeholder="Email or 10-digit Mobile"
+                            autocomplete="username">
+                    </div>
+
+                    <div class="auth-field-wrap">
+                        <span class="auth-field-icon">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <rect x="3" y="11" width="18" height="11" rx="2" />
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                            </svg>
+                        </span>
+                        <input id="loginPassword" type="password" placeholder="Password" autocomplete="current-password">
+                        <span class="auth-eye" onclick="togglePass('loginPassword',this)" role="button"
+                            aria-label="Show password">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                <circle cx="12" cy="12" r="3" />
+                            </svg>
+                        </span>
+                    </div>
+
+                    <button type="button" class="auth-btn" id="loginSubmitBtn" onclick="login()">Sign In</button>
+
+                    <div class="auth-footer-links">
+                        <button type="button" class="auth-link-secondary" onclick="openForgotModal()">Forgot
+                            Password?</button>
+                        <button type="button" class="auth-link-admin" onclick="openAdminResetModal()">Admin Password
+                            Reset</button>
+                    </div>
                 </div>
 
-                <!-- Password with show/hide toggle via togglePass() -->
-                <div class="auth-field-wrap">
-                    <span class="auth-field-icon">🔒</span>
-                    <input id="loginPassword" type="password" placeholder="Password">
-                    <span class="auth-eye" onclick="togglePass('loginPassword',this)">👁</span>
+                <div id="adminLoginOtpStep" class="admin-otp-step hidden">
+                    <div class="admin-otp-badge">Owner 2-Step Verification</div>
+                    <p class="admin-otp-hint" id="adminLoginOtpHint">Enter the 7-digit OTP sent to owner email (valid for 2 minutes, one-use only).</p>
+                    <div class="admin-otp-timer" id="adminLoginOtpTimer">Expires in 02:00</div>
+                    <div class="auth-field-wrap">
+                        <span class="auth-field-icon">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="11" width="18" height="11" rx="2" />
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                            </svg>
+                        </span>
+                        <input id="adminLoginOtp" type="text" maxlength="7" inputmode="numeric" pattern="[0-9]*"
+                            placeholder="Enter 7-digit OTP" autocomplete="one-time-code">
+                    </div>
+                    <button type="button" class="auth-btn" id="adminVerifyOtpBtn" onclick="verifyAdminLoginOtp()">Verify OTP &amp; Sign In</button>
+                    <div class="auth-footer-links" style="margin-top:14px;">
+                        <button type="button" class="auth-link-secondary" onclick="resetLoginOtpStep()">← Back to Login</button>
+                        <button type="button" class="auth-link-admin" onclick="resendAdminLoginOtp()">Resend 7-Digit OTP</button>
+                    </div>
                 </div>
-
-                <!-- Primary action — calls login() which hits /api/auth/login -->
-                <button class="auth-btn" onclick="login()">Sign In</button>
-
-                <!-- User forgot password — OTP flow via /api/otp + /api/auth/reset-password -->
-                <p class="auth-link-secondary" onclick="openForgotModal()">🔑 Forgot Password?</p>
-
-                <!-- Admin-only: opens the two-step OTP reset flow — smaller / dimmer -->
-                <p class="auth-link-admin" onclick="openAdminResetModal()">Admin Password Reset</p>
-
-                <!-- Toggle to the register face -->
-                <p class="auth-switch-text">
-                    New here? <span onclick="flip()">Create Account</span>
-                </p>
-
-            </div><!-- /.auth-front -->
-
-            <!-- ── REGISTER FACE — back of flip card ── -->
-            <div class="auth-face auth-back">
-
-                <div class="auth-header">
-                    <h2>Create Account</h2>
-                    <p>Join Verma Enterprises</p>
-                </div>
-
-                <!-- User's display name -->
-                <div class="auth-field-wrap">
-                    <span class="auth-field-icon">✏️</span>
-                    <input id="name" type="text" placeholder="Full Name">
-                </div>
-
-                <!-- Email or mobile — validated as email regex OR 10-digit mobile in register() -->
-                <div class="auth-field-wrap">
-                    <span class="auth-field-icon">📱</span>
-                    <input id="signupIdentifier" type="text" placeholder="Email or Mobile">
-                </div>
-
-                <!-- Password with show/hide toggle -->
-                <div class="auth-field-wrap">
-                    <span class="auth-field-icon">🔒</span>
-                    <input id="signupPassword" type="password" placeholder="Password">
-                    <span class="auth-eye" onclick="togglePass('signupPassword',this)">👁</span>
-                </div>
-
-                <!-- Primary action — calls register() which hits /api/auth/register -->
-                <button class="auth-btn" onclick="register()">Register</button>
-
-                <!-- Toggle back to the login face -->
-                <p class="auth-switch-text">
-                    Already registered? <span onclick="flip()">Sign In</span>
-                </p>
-
-            </div><!-- /.auth-back -->
-
-        </div><!-- /#authCard -->
-
-    </div><!-- /#authPage -->
-
-
-    <!-- =============================================
-         SERVICE DETAIL MODAL  (#serviceModal)
-         ─────────────────────────────────────────────
-        
-    ============================================= -->
-    <div id="serviceModal" class="modal hidden" onclick="handleModalBackdropClick(event,'serviceModal')">
-
-        <div class="modal-box service-detail-modal">
-
-            <!-- Header: service name (populated by openService()) + close button -->
-            <div class="svc-modal-header">
-                <h2 id="modalTitle">Service Name</h2>
-                <button class="modal-close-btn" onclick="closeModal()" aria-label="Close">✕</button>
             </div>
 
-            <!--
-                Price Breakdown Table
-                ──────────────────────
-            -->
-            <div class="modal-price-breakdown">
+            <div class="auth-face auth-back hidden" id="authRegisterPanel">
+                <div class="auth-header">
+                    <h2>Create Account</h2>
+                    <p>Join Verma Enterprises for online applications &amp; PDF invoices.</p>
+                </div>
 
-                <!-- Row 1: Our application / form processing charge -->
+                <div class="auth-field-wrap">
+                    <span class="auth-field-icon">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                            <circle cx="12" cy="7" r="4" />
+                        </svg>
+                    </span>
+                    <input id="name" type="text" placeholder="Full Name" autocomplete="name">
+                </div>
+
+                <div class="auth-field-wrap">
+                    <span class="auth-field-icon">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <rect x="5" y="2" width="14" height="20" rx="2" />
+                            <line x1="12" y1="18" x2="12.01" y2="18" />
+                        </svg>
+                    </span>
+                    <input id="signupIdentifier" type="text" placeholder="Email or 10-digit Mobile">
+                </div>
+
+                <div class="auth-field-wrap">
+                    <span class="auth-field-icon">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <rect x="3" y="11" width="18" height="11" rx="2" />
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                        </svg>
+                    </span>
+                    <input id="signupPassword" type="password" placeholder="Create Password"
+                        autocomplete="new-password">
+                    <span class="auth-eye" onclick="togglePass('signupPassword',this)" role="button"
+                        aria-label="Show password">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                            <circle cx="12" cy="12" r="3" />
+                        </svg>
+                    </span>
+                </div>
+
+                <button type="button" class="auth-btn" onclick="register()">Create Account</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SERVICE DETAIL MODAL (#serviceModal) -->
+    <div id="serviceModal" class="modal hidden" onclick="handleModalBackdropClick(event,'serviceModal')">
+        <div class="modal-box service-detail-modal">
+            <div class="svc-modal-header">
+                <h2 id="modalTitle">Service Name</h2>
+                <button type="button" class="modal-close-btn" onclick="closeModal()" aria-label="Close">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2.2">
+                        <path d="M18 6 6 18M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="modal-price-breakdown">
                 <div class="price-row">
                     <span>Application / Form Charge</span>
-                    <span class="price-value">₹<span id="modalAppCharge">0</span></span>
+                    <span class="price-value mono">₹<span id="modalAppCharge">0</span></span>
                 </div>
-                <p class="service-note">
-                    *Application charges by authority will be applicable.
-                </p>
-                <!--
-                Row 2: Official charge from govt / university / college
-                -->
+                <p class="service-note">*Official government or authority fees apply where specified.</p>
                 <div class="price-row official-charge-row" id="officialChargeRow">
-                    <span>
-                        Official Charge
-                        <!-- Source label: clarifies who levies this charge -->
-                        <span class="official-charge-tag">Govt / University / College</span>
-                    </span>
-                    <span class="price-value">₹<span id="modalOfficialCharge">0</span></span>
+                    <span>Official Charge <span class="official-charge-tag">Govt / University</span></span>
+                    <span class="price-value mono">₹<span id="modalOfficialCharge">0</span></span>
                 </div>
-
-                <!-- Row 3: Our service / labour charge -->
                 <div class="price-row">
-                    <span>Our Service Charge</span>
-                    <span class="price-value">₹<span id="modalServiceCharge">0</span></span>
+                    <span>Service Processing Charge</span>
+                    <span class="price-value mono">₹<span id="modalServiceCharge">0</span></span>
                 </div>
-
-                <!-- Row 4: Grand total — highlighted with distinct styling -->
                 <div class="price-row total-row">
                     <span>Total Price</span>
-                    <span class="price-value">₹<span id="modalPrice">0</span></span>
+                    <span class="price-value mono">₹<span id="modalPrice">0</span></span>
                 </div>
+            </div>
 
-            </div><!-- /.modal-price-breakdown -->
-
-            <!-- Required documents list — <li> items built by openService() -->
-            <h4 class="modal-docs-heading">📎 Required Documents</h4>
+            <h4 class="modal-docs-heading">Required Documents</h4>
             <ul id="modalDocs" class="modal-docs-list"></ul>
 
-            <!--
-                File Upload Section
-                ────────────────────
-            -->
             <div id="fileUploadSection" class="file-upload-section hidden">
-
-                <h4 class="modal-docs-heading">📤 Upload Your Documents</h4>
-
-                <!--
-                    Drop zone
-                    ─ Click triggers the hidden #fileUpload input
-                    ─ Drag events handled by handleFileDragOver / Leave / Drop
-                -->
+                <h4 class="modal-docs-heading">Upload Supporting Documents</h4>
                 <div class="file-drop-zone" id="fileDropZone" ondragover="handleFileDragOver(event)"
                     ondragleave="handleFileDragLeave(event)" ondrop="handleFileDrop(event)"
                     onclick="document.getElementById('fileUpload').click()">
-                    <div class="fdz-icon">📁</div>
-                    <p class="fdz-text">Click or drag files here</p>
-                    <p class="fdz-hint">JPG, JPEG, PNG, HEIC, WEBP, PDF — any size</p>
+                    <div class="fdz-icon">
+                        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="1.8">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="17 8 12 3 7 8" />
+                            <line x1="12" y1="3" x2="12" y2="15" />
+                        </svg>
+                    </div>
+                    <p class="fdz-text">Click or drag documents here</p>
+                    <p class="fdz-hint">JPG, PNG, WEBP, AVIF, HEIC or PDF (Max 5 MB each)</p>
                 </div>
 
-                <!-- Native file input — hidden; opened programmatically by the drop zone -->
-                <input type="file" id="fileUpload" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,image/*"
+                <input type="file" id="fileUpload" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.avif,.heic,image/*"
                     style="display:none" onchange="handleFileSelect(this.files)">
-
-                <!-- File rows rendered here by renderFileList() — each row has a delete button -->
                 <div id="selectedFilesList" class="selected-files-list"></div>
-
-            </div><!-- /#fileUploadSection -->
-
-            <!--
-                Modal Action Buttons
-                ──────────────────────
-            -->
-            <div class="modal-actions" id="modalActions">
-
-                <!-- Apply Now: checks auth via handleApply(); redirects to login if needed -->
-                <button class="modal-apply-btn" id="applyBtn" onclick="handleApply()">
-                    Apply Now
-                </button>
-
-                <!-- Submit Application: sends FormData with files to /api/orders/create -->
-                <button class="modal-submit-btn hidden" id="submitBtn" onclick="submitService()">
-                    📤 Submit Application
-                </button>
-
-                <!-- Secondary close: dismisses without submitting -->
-                <button class="modal-close-secondary" onclick="closeModal()">
-                    Close
-                </button>
-
-            </div><!-- /#modalActions -->
-
-        </div><!-- /.modal-box -->
-
-    </div><!-- /#serviceModal -->
-
-
-    <!-- =============================================
-         USER DASHBOARD  (#mainPage)
-         ─────────────────────────────────────────────
-    ============================================= -->
-    <section id="mainPage" class="dashboard hidden">
-
-        <!--
-            Dashboard Topbar
-            ─────────────────
-        -->
-        <header class="topbar">
-
-            <!-- Sidebar toggle stub — sidebar is CSS-hidden but JS reference kept -->
-            <div class="menu-btn" onclick="toggleSidebar()" aria-label="Open menu">☰</div>
-
-            <!-- Brand name in topbar -->
-            <h2>Verma Enterprises</h2>
-
-            <!--
-                Dashboard Avatar + Dropdown
-                ────────────────────────────
-            -->
-            <div class="profile-area">
-                <div class="avatar-btn" id="avatarText" onclick="toggleProfileMenu()">U</div>
-                <div id="dashProfileMenu" class="profile-menu hidden">
-                    <div onclick="openProfileModal()">👤 My Profile</div>
-                    <div onclick="backToPublic()">🌐 Browse Services</div>
-                    <div onclick="logout()">🚪 Logout</div>
-                </div>
             </div>
 
-        </header><!-- /.topbar -->
+            <div class="modal-actions" id="modalActions">
+                <button type="button" class="modal-apply-btn" id="applyBtn" onclick="handleApply()">Apply Now</button>
+                <button type="button" class="modal-submit-btn hidden" id="submitBtn" onclick="submitService()">Submit
+                    Application</button>
+                <button type="button" class="modal-close-secondary" onclick="closeModal()">Close</button>
+            </div>
+        </div>
+    </div>
 
-        <!--
-            Legacy Sidebar  (#sidebar)
-            ───────────────────────────
-        -->
+    <!-- USER DASHBOARD (#mainPage) -->
+    <section id="mainPage" class="dashboard hidden">
+        <header class="topbar">
+            <div class="menu-btn" onclick="toggleSidebar()" aria-label="Menu">☰</div>
+            <div class="topbar-brand">
+                <picture>
+                    <source srcset="./logo.avif" type="image/avif">
+                    <source srcset="./logo.webp" type="image/webp">
+                    <img src="./logo.png" alt="Verma Enterprises" width="42" height="42"
+                        onerror="this.style.display='none'">
+                </picture>
+                <h2>Verma Enterprises</h2>
+            </div>
+            <div class="topbar-right-controls">
+                <button type="button" class="theme-toggle-btn" data-theme-toggle onclick="toggleSiteTheme()"
+                    aria-label="Switch Theme">
+                    <span class="icon-sun" aria-hidden="true">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <circle cx="12" cy="12" r="5" />
+                            <line x1="12" y1="1" x2="12" y2="3" />
+                            <line x1="12" y1="21" x2="12" y2="23" />
+                            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                            <line x1="1" y1="12" x2="3" y2="12" />
+                            <line x1="21" y1="12" x2="23" y2="12" />
+                            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+                        </svg>
+                    </span>
+                    <span class="icon-moon" aria-hidden="true" style="display:none;">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                        </svg>
+                    </span>
+                </button>
+                <div class="profile-area">
+                    <div class="avatar-btn" id="avatarText" onclick="toggleProfileMenu(event)" role="button"
+                        tabindex="0">U</div>
+                    <div id="dashProfileMenu" class="profile-menu hidden">
+                        <div onclick="openProfileModal()">My Profile</div>
+                        <div onclick="backToPublic()">Browse Services</div>
+                        <div onclick="logout()" class="menu-danger">Logout</div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
         <aside id="sidebar" class="sidebar">
             <div class="sidebar-header">
                 <h3>Menu</h3>
@@ -941,262 +1387,334 @@
                 <h3 id="welcomeText">Welcome</h3>
             </div>
             <ul class="user-menu">
-                <li onclick="scrollToSection('ordersSection')">📋 My Applications</li>
-                <li onclick="scrollToSection('ordersSection')">📡 Live Tracking</li>
-                <li onclick="openProfileModal()">👤 Profile</li>
-                <li onclick="backToPublic()">🌐 Browse Services</li>
-                <li onclick="logout()">🚪 Logout</li>
+                <li onclick="scrollToSection('ordersSection')">My Applications</li>
+                <li onclick="openProfileModal()">Profile</li>
+                <li onclick="backToPublic()">Browse Services</li>
+                <li onclick="logout()">Logout</li>
             </ul>
         </aside>
 
-        <!-- Sidebar backdrop overlay (legacy — not visible with sidebar hidden) -->
         <div id="overlay" onclick="toggleSidebar()"></div>
 
-        <!-- Main scrollable content area -->
         <main class="content">
-
-            <!--
-                Orders Section  (#ordersSection)
-                ──────────────────────────────────
-            -->
-            <section id="ordersSection">
-
-                <!-- Static placeholder — overwritten by renderDashWelcomeBar() -->
-                <div class="dash-welcome-bar">
-                    <div>
-                        <h2>My Applications</h2>
-                        <p class="dash-subtitle">Track all your submitted service requests</p>
+            <div class="container">
+                <section id="ordersSection">
+                    <div class="dash-welcome-bar">
+                        <div>
+                            <h2>My Applications</h2>
+                            <p class="dash-subtitle"><span class="live-dot"></span>Live order tracking active</p>
+                        </div>
+                        <button type="button" class="browse-services-btn" onclick="backToPublic()">+ Browse
+                            Services</button>
                     </div>
-                    <button class="browse-services-btn" onclick="backToPublic()">
-                        + Browse Services
-                    </button>
-                </div>
+                    <div id="userOrders" class="services-grid"></div>
+                </section>
+            </div>
+        </main>
+    </section>
 
-                <!-- Order card grid — injected by loadUserOrders() -->
-                <div id="userOrders" class="services-grid"></div>
-
-            </section><!-- /#ordersSection -->
-
-        </main><!-- /.content -->
-
-    </section><!-- /#mainPage -->
-
-
-    <!-- =============================================
-         PROFILE MODAL  (#profileModal)
-         ─────────────────────────────────────────────
-    ============================================= -->
+    <!-- PROFILE MODAL (#profileModal) -->
     <div id="profileModal" class="modal hidden" onclick="handleModalBackdropClick(event,'profileModal')">
         <div class="modal-box profile-modal-box">
-
             <div class="svc-modal-header">
                 <h2>My Profile</h2>
-                <button class="modal-close-btn" onclick="closeProfileModal()">✕</button>
+                <button type="button" class="modal-close-btn" onclick="closeProfileModal()" aria-label="Close">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2.2">
+                        <path d="M18 6 6 18M6 6l12 12" />
+                    </svg>
+                </button>
             </div>
 
-            <!-- Read-only info populated by loadProfile() -->
             <div class="auth-field-wrap">
-                <span class="auth-field-icon">✏️</span>
+                <span class="auth-field-icon">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                        <circle cx="12" cy="7" r="4" />
+                    </svg>
+                </span>
                 <input id="profileName" type="text" placeholder="Full Name" readonly>
             </div>
 
             <div class="auth-field-wrap">
-                <span class="auth-field-icon">📱</span>
+                <span class="auth-field-icon">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="5" y="2" width="14" height="20" rx="2" />
+                        <line x1="12" y1="18" x2="12.01" y2="18" />
+                    </svg>
+                </span>
                 <input id="profileIdentifier" type="text" placeholder="Email or Mobile" readonly>
             </div>
 
-            <!-- Divider -->
-            <div class="profile-section-divider">
-                <span>Change Password</span>
-            </div>
+            <div class="profile-section-divider"><span>Change Password</span></div>
 
-            <!-- Password strength hint -->
             <p class="pwd-hint">
-                Must be ≥6 characters with at least one uppercase letter,
-                one number, and one special character &nbsp;
-                <span class="pwd-hint-eg">e.g. &nbsp;Upper@123</span>
+                Minimum 6 characters with uppercase, number, and symbol <span class="pwd-hint-eg">Upper@123</span>
             </p>
 
-            <!-- New password -->
             <div class="auth-field-wrap" id="profilePassWrap">
-                <span class="auth-field-icon">🔒</span>
+                <span class="auth-field-icon">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="11" width="18" height="11" rx="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </svg>
+                </span>
                 <input id="profilePassword" type="password" placeholder="New Password"
                     oninput="checkProfilePwdStrength(this.value)">
-                <span class="auth-eye" onclick="togglePass('profilePassword',this)">👁</span>
+                <span class="auth-eye" onclick="togglePass('profilePassword',this)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                    </svg>
+                </span>
             </div>
 
-            <!-- Inline strength bar -->
             <div class="pwd-strength-bar-wrap">
                 <div class="pwd-strength-bar" id="profileStrengthBar"></div>
             </div>
             <p class="pwd-strength-msg" id="profileStrengthMsg"></p>
 
-            <!-- Confirm password -->
             <div class="auth-field-wrap">
-                <span class="auth-field-icon">🔒</span>
+                <span class="auth-field-icon">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="11" width="18" height="11" rx="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </svg>
+                </span>
                 <input id="confirmPassword" type="password" placeholder="Confirm New Password">
-                <span class="auth-eye" onclick="togglePass('confirmPassword',this)">👁</span>
+                <span class="auth-eye" onclick="togglePass('confirmPassword',this)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                    </svg>
+                </span>
             </div>
 
-            <!-- Action buttons — side-by-side, well aligned -->
             <div class="profile-btn-row">
-                <button class="auth-btn profile-update-btn" onclick="updateProfile()">
-                    ✅ Update Password
-                </button>
-                <button class="auth-btn auth-btn-outline profile-cancel-btn" onclick="closeProfileModal()">
-                    Cancel
-                </button>
+                <button type="button" class="auth-btn profile-update-btn" onclick="updateProfile()">Update
+                    Password</button>
+                <button type="button" class="auth-btn auth-btn-outline profile-cancel-btn"
+                    onclick="closeProfileModal()">Cancel</button>
             </div>
-
         </div>
-    </div><!-- /#profileModal -->
+    </div>
 
-
-    <!-- =============================================
-         USER FORGOT PASSWORD MODAL  (#forgotBox)
-         ─────────────────────────────────────────────
-    ============================================= -->
+    <!-- USER FORGOT PASSWORD MODAL (#forgotBox) -->
     <div id="forgotBox" class="modal hidden" onclick="handleModalBackdropClick(event,'forgotBox')">
         <div class="modal-box profile-modal-box">
-
             <div class="svc-modal-header">
                 <h2>Reset Password</h2>
-                <button class="modal-close-btn" onclick="closeForgot()">✕</button>
+                <button type="button" class="modal-close-btn" onclick="closeForgot()" aria-label="Close">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2.2">
+                        <path d="M18 6 6 18M6 6l12 12" />
+                    </svg>
+                </button>
             </div>
 
             <p class="forgot-desc">
-                Enter your registered name and email/mobile to verify your account,
-                then set a new password.
+                Verify your registered full name and email/mobile number, then choose a new password.
             </p>
 
-            <!-- Registered full name — must match account -->
             <div class="auth-field-wrap">
-                <span class="auth-field-icon">✏️</span>
-                <input id="fpName" type="text" placeholder="Your Registered Full Name">
+                <input id="fpName" type="text" placeholder="Registered Full Name">
             </div>
-
-            <!-- Registered email or mobile -->
             <div class="auth-field-wrap">
-                <span class="auth-field-icon">📱</span>
                 <input id="fpIdentifier" type="text" placeholder="Registered Email or Mobile">
             </div>
 
-            <!-- New password with strength bar -->
             <p class="pwd-hint">
-                Must be ≥6 chars · uppercase · number · special character
-                <span class="pwd-hint-eg">e.g. Upper@123</span>
+                Min 6 chars · uppercase · number · special char <span class="pwd-hint-eg">Upper@123</span>
             </p>
 
             <div class="auth-field-wrap">
-                <span class="auth-field-icon">🔒</span>
                 <input id="fpNewPassword" type="password" placeholder="New Password"
                     oninput="checkForgotPwdStrength(this.value)">
-                <span class="auth-eye" onclick="togglePass('fpNewPassword',this)">👁</span>
+                <span class="auth-eye" onclick="togglePass('fpNewPassword',this)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                    </svg>
+                </span>
             </div>
-
             <div class="pwd-strength-bar-wrap">
                 <div class="pwd-strength-bar" id="forgotStrengthBar"></div>
             </div>
             <p class="pwd-strength-msg" id="forgotStrengthMsg"></p>
 
-            <!-- Confirm new password -->
             <div class="auth-field-wrap">
-                <span class="auth-field-icon">🔒</span>
                 <input id="fpConfirmPassword" type="password" placeholder="Confirm New Password">
-                <span class="auth-eye" onclick="togglePass('fpConfirmPassword',this)">👁</span>
+                <span class="auth-eye" onclick="togglePass('fpConfirmPassword',this)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                    </svg>
+                </span>
             </div>
 
-            <!-- Actions -->
             <div class="profile-btn-row">
-                <button class="auth-btn profile-update-btn" id="forgotResetBtn" onclick="userResetPassword()">
-                    Reset Password
-                </button>
-                <button class="auth-btn auth-btn-outline profile-cancel-btn" onclick="closeForgot()">
-                    Cancel
-                </button>
+                <button type="button" class="auth-btn profile-update-btn" id="forgotResetBtn"
+                    onclick="userResetPassword()">Reset Password</button>
+                <button type="button" class="auth-btn auth-btn-outline profile-cancel-btn"
+                    onclick="closeForgot()">Cancel</button>
             </div>
-
         </div>
-    </div><!-- /#forgotBox -->
+    </div>
 
-
-    <!-- =============================================
-         ADMIN FORGOT PASSWORD MODAL  (#adminForgotBox)
-    ============================================= -->
+    <!-- ADMIN FORGOT PASSWORD MODAL (#adminForgotBox) -->
     <div id="adminForgotBox" class="modal hidden" onclick="handleModalBackdropClick(event,'adminForgotBox')">
         <div class="modal-box profile-modal-box">
-
             <div class="svc-modal-header">
-                <h2>Admin Reset</h2>
-                <button class="modal-close-btn" onclick="closeAdminForgot()">✕</button>
+                <h2>Admin Password Reset</h2>
+                <button type="button" class="modal-close-btn" onclick="closeAdminForgot()" aria-label="Close">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2.2">
+                        <path d="M18 6 6 18M6 6l12 12" />
+                    </svg>
+                </button>
             </div>
 
-            <!-- Step 1: Admin email -->
             <div class="auth-field-wrap">
-                <span class="auth-field-icon">👤</span>
                 <input id="adminFpIdentifier" type="text" placeholder="Admin Email">
             </div>
 
-            <!-- Step 1 action -->
-            <button class="auth-btn" id="adminSendOtpBtn" onclick="sendAdminForgotOtp()" style="margin-bottom:14px;">
-                Send OTP
-            </button>
+            <button type="button" class="auth-btn" id="adminSendOtpBtn" onclick="sendAdminForgotOtp()">Send OTP to
+                Email</button>
 
-            <!-- Divider -->
-            <div class="profile-section-divider" style="margin:4px 0 16px;">
-                <span>Step 2 — Verify OTP &amp; Set Password</span>
+            <div class="profile-section-divider"><span>Verify OTP &amp; Set Password</span></div>
+
+            <div class="auth-field-wrap">
+                <input id="adminFpOtp" type="text" maxlength="7" inputmode="numeric" pattern="[0-9]*"
+                    placeholder="7-digit OTP code (valid 2 mins)">
             </div>
 
-            <!-- OTP input -->
             <div class="auth-field-wrap">
-                <span class="auth-field-icon">📨</span>
-                <input id="adminFpOtp" type="text" placeholder="Enter OTP received on email">
-            </div>
-
-            <!-- New password with strength -->
-            <p class="pwd-hint">Must be ≥6 chars with uppercase, number &amp; special character</p>
-            <div class="auth-field-wrap">
-                <span class="auth-field-icon">🔒</span>
                 <input id="adminFpNewPassword" type="password" placeholder="New Password"
                     oninput="checkAdminForgotPwdStrength(this.value)">
-                <span class="auth-eye" onclick="togglePass('adminFpNewPassword',this)">👁</span>
+                <span class="auth-eye" onclick="togglePass('adminFpNewPassword',this)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                    </svg>
+                </span>
             </div>
             <div class="pwd-strength-bar-wrap">
                 <div class="pwd-strength-bar" id="adminForgotStrengthBar"></div>
             </div>
             <p class="pwd-strength-msg" id="adminForgotStrengthMsg"></p>
 
-            <!-- Confirm password -->
             <div class="auth-field-wrap">
-                <span class="auth-field-icon">🔒</span>
                 <input id="adminFpConfirmPassword" type="password" placeholder="Confirm New Password">
-                <span class="auth-eye" onclick="togglePass('adminFpConfirmPassword',this)">👁</span>
+                <span class="auth-eye" onclick="togglePass('adminFpConfirmPassword',this)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                    </svg>
+                </span>
             </div>
 
-            <!-- Buttons — properly spaced -->
-            <div class="profile-btn-row" style="margin-top:20px;">
-                <button class="auth-btn profile-update-btn" id="adminForgotResetBtn" onclick="resetAdminPassword()">
-                    Reset Password
-                </button>
-                <button class="auth-btn auth-btn-outline profile-cancel-btn" onclick="closeAdminForgot()">
-                    Cancel
-                </button>
+            <div class="profile-btn-row">
+                <button type="button" class="auth-btn profile-update-btn" id="adminForgotResetBtn"
+                    onclick="resetAdminPassword()">Reset Password</button>
+                <button type="button" class="auth-btn auth-btn-outline profile-cancel-btn"
+                    onclick="closeAdminForgot()">Cancel</button>
             </div>
-
         </div>
-    </div><!-- /#adminForgotBox -->
+    </div>
 
+    <!-- Marriage Card Detail & Direct Order Modal -->
+    <div id="cardDetailModal" class="modal hidden" onclick="handleModalBackdropClick(event,'cardDetailModal')">
+        <div class="modal-box sc-detail-modal">
+            <div class="svc-modal-header">
+                <div>
+                    <span class="sc-modal-code mono" id="cardModalCode">SC-0000</span>
+                    <h2 id="cardModalTitle">Marriage Card Sample</h2>
+                </div>
+                <button type="button" class="modal-close-btn" onclick="closeCardModal()" aria-label="Close">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <path d="M18 6 6 18M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
 
-    <!--
-        Main Application Script
-        ─────────────────────────
-    -->
-    <!-- CDN libraries for tools -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
-    <script src="script.js"></script>
-    <script src="tools.js"></script>
+            <div class="sc-detail-grid">
+                <div class="sc-modal-media-col">
+                    <div class="sc-modal-stage">
+                        <img id="cardModalMainImg" src="" alt="Marriage Card Preview">
+                    </div>
+                    <div class="sc-modal-thumbs" id="cardModalThumbs"></div>
+                </div>
+
+                <div class="sc-modal-info-col">
+                    <div class="sc-spec-grid">
+                        <div class="sc-spec-box">
+                            <span class="sc-spec-lbl">Actual Card Size</span>
+                            <strong id="cardModalSize" class="mono">—</strong>
+                        </div>
+                        <div class="sc-spec-box">
+                            <span class="sc-spec-lbl">Stock Available</span>
+                            <strong id="cardModalStock" class="mono">—</strong>
+                        </div>
+                        <div class="sc-spec-box">
+                            <span class="sc-spec-lbl">Price Rate</span>
+                            <strong id="cardModalPrice" class="mono">—</strong>
+                        </div>
+                        <div class="sc-spec-box">
+                            <span class="sc-spec-lbl">Paper &amp; Finish</span>
+                            <strong id="cardModalFinish">—</strong>
+                        </div>
+                    </div>
+
+                    <p class="sc-modal-desc" id="cardModalDesc"></p>
+
+                    <div class="sc-order-box" id="cardOrderFormBox">
+                        <div class="sc-qty-row">
+                            <div>
+                                <label for="cardOrderQty" class="sc-order-lbl">Order Quantity</label>
+                                <div class="sc-qty-input-wrap">
+                                    <input type="number" id="cardOrderQty" min="100" value="100" oninput="recalcCardOrderTotal()">
+                                    <div class="sc-qty-presets">
+                                        <button type="button" onclick="setCardOrderQty(100)">100</button>
+                                        <button type="button" onclick="setCardOrderQty(200)">200</button>
+                                        <button type="button" onclick="setCardOrderQty(300)">300</button>
+                                        <button type="button" onclick="setCardOrderQty(500)">500</button>
+                                        <button type="button" onclick="setCardOrderQty(1000)">1000</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="sc-total-pill">
+                                <span>Estimated Total</span>
+                                <strong id="cardOrderTotal" class="mono">₹0</strong>
+                            </div>
+                        </div>
+
+                        <label for="cardOrderNotes" class="sc-order-lbl" style="margin-top:10px;display:block;">Wedding Matter / Printing Details</label>
+                        <textarea id="cardOrderNotes" rows="3" placeholder="Bride & Groom names, date, venue, or printing color preference..."></textarea>
+
+                        <label class="sc-matter-upload" for="cardMatterFile">
+                            <input type="file" id="cardMatterFile" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,image/*" onchange="handleCardMatterFiles(this.files)">
+                            <span id="cardMatterFileLabel">Attach wedding matter list / photos (optional)</span>
+                        </label>
+
+                        <button type="button" class="auth-btn sc-submit-order-btn" id="cardOrderSubmitBtn" onclick="submitMarriageCardOrder()">
+                            Order This Card Now
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js" defer></script>
+    <script src="core.js" defer></script>
+    <script src="script.js" defer></script>
+    <script src="tools.js" defer></script>
 
 </body>
 

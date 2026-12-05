@@ -32,19 +32,20 @@ const storage = new CloudinaryStorage({
         const safeName = sanitizeFileName(
             file.originalname.replace(/\.[^/.]+$/, "") /* strip extension */
         );
+        const ext = file.originalname.toLowerCase();
+        const isPdf = file.mimetype === "application/pdf" || ext.endsWith(".pdf");
+        const isAvif = file.mimetype === "image/avif" || ext.endsWith(".avif");
         return {
             folder:        "verma-enterprises",
-            resource_type: getResourceType(file.mimetype),
+            resource_type: isPdf ? "raw" : getResourceType(file.mimetype),
             public_id:     `${safeName}_${Date.now()}`,
-            format:file.mimetype === "application/pdf" ? "pdf" :
-                     file.mimetype === "image/png"        ? "png" :
-                     file.mimetype === "image/webp"       ? "webp" : "jpg"
-                     
+            /* Store raster uploads as modern WebP / AVIF automatically */
+            format: isPdf ? "pdf" : isAvif ? "avif" : "webp"
         };
     }
 });
 
-/* File Filter — accept PDF, JPG, PNG, JPEG, WEBP */
+/* File Filter — accept PDF, JPG, PNG, JPEG, WEBP, AVIF, HEIC */
 function fileFilter(req, file, cb) {
 
     const allowedTypes = [
@@ -55,6 +56,7 @@ function fileFilter(req, file, cb) {
         "image/jpg",
         "image/png",
         "image/webp",
+        "image/avif",
 
         "image/heic",
         "image/heif",
@@ -68,10 +70,12 @@ function fileFilter(req, file, cb) {
         file.originalname
             .toLowerCase();
 
-    const isHeicByExtension =
+    const isModernOrHeicByExtension =
 
         extension.endsWith(".heic") ||
-        extension.endsWith(".heif");
+        extension.endsWith(".heif") ||
+        extension.endsWith(".avif") ||
+        extension.endsWith(".webp");
 
     if (
 
@@ -81,7 +85,7 @@ function fileFilter(req, file, cb) {
 
         ||
 
-        isHeicByExtension
+        isModernOrHeicByExtension
 
     ) {
 
@@ -110,7 +114,8 @@ function fileFilter(req, file, cb) {
 const upload = multer({
     storage,
     limits: {
-        fileSize: 5 * 1024 * 1024 /* 5 MB limit */
+        fileSize: 10 * 1024 * 1024, /* 10 MB per file */
+        files: 25                   /* Up to 25 documents per submission */
     },
     fileFilter
 });
@@ -156,11 +161,18 @@ function handleUploadError(err, req, res, next) {
         });
     }
 
-    /* File too large */
+    /* File too large or too many files */
     if (err?.code === "LIMIT_FILE_SIZE") {
         return res.status(400).json({
             success: false,
-            message: "File is too large. Maximum allowed size is 10 MB."
+            message: "File is too large. Maximum allowed size is 10 MB per file."
+        });
+    }
+
+    if (err?.code === "LIMIT_UNEXPECTED_FILE" || err?.code === "LIMIT_FILE_COUNT") {
+        return res.status(400).json({
+            success: false,
+            message: "Too many files uploaded in one batch (maximum 25 documents allowed)."
         });
     }
 

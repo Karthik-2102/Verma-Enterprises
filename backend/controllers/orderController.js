@@ -1,14 +1,17 @@
-const Order       = require("../models/Order");
-const Service     = require("../models/Service");
-const User        = require("../models/User");
-const ActivityLog = require("../models/ActivityLog");
-const PDFDocument = require("pdfkit");
-const { json } = require("express");
+const Order              = require("../models/Order");
+const MarriageCard       = require("../models/MarriageCard");
+const jobQueue           = require("../utils/jobQueue");
+const { buildInvoiceBuffer } = require("../utils/invoiceGenerator");
 
-/* =============================================
-   CREATE ORDER
-   POST /api/orders/create
-   ============================================= */
+function calculateCardOrderTotal(price, priceUnit, quantity) {
+    const qty = Math.max(1, Number(quantity) || 1);
+    const unitRate = Math.max(0, Number(price) || 0);
+    if (priceUnit === "per 50 cards") return Math.round((unitRate / 50) * qty);
+    if (priceUnit === "per 100 cards") return Math.round((unitRate / 100) * qty);
+    return Math.round(unitRate * qty);
+}
+
+// Create standard service order (POST /api/orders/create)
 async function createOrder(req, res) {
     try {
         const { serviceId } = req.body;
@@ -17,11 +20,11 @@ async function createOrder(req, res) {
             return res.status(400).json({ success: false, message: "Service ID required" });
         }
 
-        /* Cloudinary returns file.path as secure URL */
         const fileURLs = (req.files || []).map(f => f.path);
 
         const order = await Order.create({
             user:            req.user.id,
+            orderType:       "service",
             service:         serviceId,
             files:           fileURLs,
             status:          "pending",
@@ -32,26 +35,93 @@ async function createOrder(req, res) {
         res.json({ success: true, order });
 
     } catch (err) {
-        console.error(
-            "Upload work error:",
-            err.message || err,
-            err.stack || ""
-            
-        );
+        console.error("Create order error:", err.message || err);
         res.status(500).json({ success: false, message: "Server error" });
     }
 }
 
-/* =============================================
-   GET USER ORDERS
-   GET /api/orders/my-orders
-   ============================================= */
+// Create direct marriage card order with stock reservation (POST /api/orders/create-card)
+async function createCardOrder(req, res) {
+    try {
+        const { cardId, quantity, printNotes } = req.body;
+        const qty = parseInt(quantity, 10) || 0;
+
+        if (!cardId) {
+            return res.status(400).json({ success: false, message: "Card ID is required" });
+        }
+
+        const existing = await MarriageCard.findById(cardId).lean();
+        if (!existing || !existing.isActive) {
+            return res.status(404).json({ success: false, message: "Marriage card is unavailable" });
+        }
+
+        const minQty = Math.max(100, Number(existing.minOrderQty) || 100);
+        if (qty < minQty) {
+            return res.status(400).json({
+                success: false,
+                message: `Minimum order quantity is ${minQty} cards`
+            });
+        }
+
+        const updatedCard = await MarriageCard.findOneAndUpdate(
+            { _id: cardId, isActive: true, stock: { $gte: qty } },
+            { $inc: { stock: -qty } },
+            { new: true }
+        );
+
+        if (!updatedCard) {
+            return res.status(400).json({
+                success: false,
+                message: existing.stock > 0
+                    ? `Only ${existing.stock} card(s) left in stock`
+                    : "This card is currently out of stock"
+            });
+        }
+
+        const totalPrice = calculateCardOrderTotal(updatedCard.price, updatedCard.priceUnit, qty);
+        const fileURLs = (req.files || []).map(f => f.path);
+
+        const order = await Order.create({
+            user: req.user.id,
+            orderType: "marriage-card",
+            card: updatedCard._id,
+            cardOrderDetails: {
+                cardTitle:   updatedCard.title,
+                cardCode:    updatedCard.code,
+                actualSize:  updatedCard.actualSize,
+                paperFinish: updatedCard.paperFinish,
+                imageUrl:    updatedCard.imageUrl,
+                quantity:    qty,
+                unitPrice:   updatedCard.price,
+                priceUnit:   updatedCard.priceUnit,
+                totalPrice,
+                printNotes:  String(printNotes || "").trim()
+            },
+            files: fileURLs,
+            status: "pending",
+            timelineStage: "Order Placed",
+            timelineHistory: [{ stage: "Order Placed", updatedAt: new Date() }]
+        });
+
+        res.json({
+            success: true,
+            order,
+            remainingStock: updatedCard.stock
+        });
+    } catch (err) {
+        console.error("Create card order error:", err?.message || err);
+        res.status(500).json({ success: false, message: "Failed to place card order" });
+    }
+}
+
+/* GET USER ORDERS - GET /api/orders/my-orders */
 async function getUserOrders(req, res) {
     try {
         const orders = await Order.find({ user: req.user.id })
             .populate("service")
             .populate("user", "name identifier")
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1 })
+            .lean();
 
         res.json({ success: true, orders });
 
@@ -61,16 +131,14 @@ async function getUserOrders(req, res) {
     }
 }
 
-/* =============================================
-   GET ALL ORDERS — ADMIN
-   GET /api/orders/
-   ============================================= */
+/* GET ALL ORDERS — ADMIN - GET /api/orders/ */
 async function getAllOrders(req, res) {
     try {
         const orders = await Order.find()
             .populate("service")
             .populate("user", "name identifier")
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1 })
+            .lean();
 
         res.json({ success: true, orders });
 
@@ -80,18 +148,18 @@ async function getAllOrders(req, res) {
     }
 }
 
-/* =============================================
-   UPDATE ORDER STATUS — ADMIN
-   PUT /api/orders/update/:id
-   ============================================= */
+/* UPDATE ORDER STATUS — ADMIN - PUT /api/orders/update/:id */
 async function updateOrderStatus(req, res) {
     try {
         const { status, reason } = req.body;
+        const prev = await Order.findById(req.params.id).lean();
+        if (!prev) {
+            return res.status(404).json({ success: false, message: "Order not found" });
+        }
 
         const updateData = { status };
         if (reason) updateData.reason = reason;
 
-        /* Auto-advance timeline when completing */
         if (status === "completed") {
             updateData.timelineStage = "Completed";
             updateData.$push = {
@@ -105,18 +173,18 @@ async function updateOrderStatus(req, res) {
             { new: true }
         ).populate("service").populate("user", "name identifier");
 
-        if (!order) {
-            return res.status(404).json({ success: false, message: "Order not found" });
+        if (
+            prev.status === "pending" &&
+            status === "rejected" &&
+            prev.orderType === "marriage-card" &&
+            prev.card &&
+            prev.cardOrderDetails?.quantity > 0
+        ) {
+            await MarriageCard.updateOne(
+                { _id: prev.card },
+                { $inc: { stock: prev.cardOrderDetails.quantity } }
+            ).catch(() => {});
         }
-
-        /* Log admin activity */
-        const admin = await User.findById(req.user.id);
-        await ActivityLog.create({
-            admin:     req.user.id,
-            adminName: admin?.name || "Admin",
-            action:    `Updated order status to "${status}" for ${order.service?.name || "order"}`,
-            category:  "order"
-        });
 
         res.json({ success: true, order });
 
@@ -126,22 +194,25 @@ async function updateOrderStatus(req, res) {
     }
 }
 
-/* =============================================
-   UPLOAD FINAL WORK — ADMIN
-   POST /api/orders/upload-work/:id
-   ============================================= */
+/* UPLOAD FINAL WORK — ADMIN - POST /api/orders/upload-work/:id */
 async function uploadFinalWork(req, res) {
     try {
-        if (!req.file) {
+        const incoming = Array.isArray(req.files) && req.files.length
+            ? req.files
+            : (req.file ? [req.file] : []);
+
+        if (!incoming.length) {
             return res.status(400).json({ success: false, message: "No file uploaded" });
         }
 
-        /* Cloudinary returns secure URL in req.file.path */
-        const fileURL = req.file.path;
+        const uploadedUrls = incoming.map(f => f.path).filter(Boolean);
 
         const order = await Order.findByIdAndUpdate(
             req.params.id,
-            { finalWorkFile: fileURL },
+            {
+                $set: { finalWorkFile: uploadedUrls[0] },
+                $push: { finalWorkFiles: { $each: uploadedUrls } }
+            },
             { new: true }
         ).populate("service").populate("user", "name identifier");
 
@@ -149,37 +220,15 @@ async function uploadFinalWork(req, res) {
             return res.status(404).json({ success: false, message: "Order not found" });
         }
 
-        /* Log admin activity */
-        const admin = await User.findById(req.user.id);
-        await ActivityLog.create({
-            admin:     req.user.id,
-            adminName: admin?.name || "Admin",
-            action:    `Uploaded final work for ${order.service?.name || "order"} (${order.user?.name || "user"})`,
-            category:  "upload"
-        });
-
         res.json({ success: true, order });
 
     } catch (err) {
-        console.error(
-            "Upload work error;",
-            JSON.stringify(
-                err,
-                null,
-                2,
-            )
-        );
+        console.error("Upload work error:", err?.message || err);
         res.status(500).json({ success: false, message: "Server error" });
     }
 }
 
-/* =============================================
-   INVOICE GENERATION
-   GET /api/orders/invoice/:id
-   Generates a branded PDF invoice with PDFKit.
-
-   Install: npm install pdfkit
-   ============================================= */
+/* INVOICE GENERATION (Direct Stream + Queued) */
 async function downloadInvoice(req, res) {
     try {
         const order = await Order.findById(req.params.id)
@@ -190,7 +239,11 @@ async function downloadInvoice(req, res) {
             return res.status(404).json({ success: false, message: "Order not found" });
         }
 
-        /* Only completed orders get invoices */
+        const ownerId = String(order.user?._id || order.user || "");
+        if (ownerId !== String(req.user.id) && req.user.role !== "admin") {
+            return res.status(403).json({ success: false, message: "Forbidden: Access denied" });
+        }
+
         if (order.status !== "completed") {
             return res.status(400).json({
                 success: false,
@@ -198,164 +251,10 @@ async function downloadInvoice(req, res) {
             });
         }
 
-        const service      = order.service;
-        const user         = order.user;
-        const invoiceDate  = new Date(order.updatedAt || order.createdAt);
-        const invoiceNo    = `VE-${new Date().getFullYear()}-${String(order._id).slice(-6).toUpperCase()}`;
-
-        const appCharge    = service?.applicationCharge || service?.basePrice || 0;
-        const servCharge   = service?.serviceCharge || 0;
-        const total        = service?.finalPrice || (appCharge + servCharge);
-
-        /* PDF Setup */
-        const doc = new PDFDocument({
-            size: "A4",
-            margin: 50,
-            info: {
-                Title:   `Invoice ${invoiceNo} — Verma Enterprises`,
-                Author:  "Verma Enterprises",
-                Subject: "Service Invoice"
-            }
-        });
-
+        const { buffer, filename } = await buildInvoiceBuffer(order);
         res.setHeader("Content-Type", "application/pdf");
-        res.setHeader(
-            "Content-Disposition",
-            `attachment; filename="VermaEnterprises-Invoice-${invoiceNo}.pdf"`
-        );
-        doc.pipe(res);
-
-        /* ---- HEADER BACKGROUND ---- */
-        doc.rect(0, 0, doc.page.width, 130).fill("#020710");
-
-        /* ---- BRAND NAME ---- */
-        doc.fontSize(28)
-           .font("Helvetica-Bold")
-           .fillColor("#FFFFFF")
-           .text("VERMA ENTERPRISES", 50, 38, { align: "left" });
-
-        doc.fontSize(10)
-           .font("Helvetica")
-           .fillColor("#99BABB")
-           .text("All Cyber Cafe Services at One Place", 50, 72);
-
-        /* ---- INVOICE LABEL ---- */
-        doc.fontSize(22)
-           .font("Helvetica-Bold")
-           .fillColor("#D0060D")
-           .text("INVOICE", doc.page.width - 180, 40, { align: "right" });
-
-        doc.fontSize(10)
-           .font("Helvetica")
-           .fillColor("#CCCCCC")
-           .text(`Invoice No: ${invoiceNo}`, doc.page.width - 270, 70, { align: "right", width: 220 })
-           .text(`Date: ${invoiceDate.toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" })}`, { align: "right", width: 220 });
-
-        /* ---- DIVIDER ---- */
-        doc.moveTo(50, 135).lineTo(doc.page.width - 50, 135)
-           .lineWidth(1).strokeColor("#2C4550").stroke();
-
-        /* ---- BILLING DETAILS ---- */
-        let y = 155;
-
-        doc.fontSize(11).font("Helvetica-Bold").fillColor("#99BABB")
-           .text("BILLED TO", 50, y);
-
-        doc.fontSize(13).font("Helvetica-Bold").fillColor("#111111")
-           .text(user?.name || "Customer", 50, y + 18);
-
-        doc.fontSize(10).font("Helvetica").fillColor("#444444")
-           .text(user?.identifier || "", 50, y + 36);
-
-        /* ---- COMPANY DETAILS (right side) ---- */
-        doc.fontSize(11).font("Helvetica-Bold").fillColor("#99BABB")
-           .text("FROM", doc.page.width - 260, y);
-
-        doc.fontSize(12).font("Helvetica-Bold").fillColor("#111111")
-           .text("Verma Enterprises", doc.page.width - 260, y + 18);
-
-        doc.fontSize(9).font("Helvetica").fillColor("#444444")
-           .text("Dasarthapur Chowk, Mangalpur Road", doc.page.width - 260, y + 34)
-           .text("West Champaran, Bihar — 845105", doc.page.width - 260, y + 48)
-           .text("+91 95768 82823(WhatsApp), 9546853220", doc.page.width - 260, y + 62)
-           .text("karthikvikash02@gmail.com", doc.page.width - 260, y + 76);
-
-        /* ---- TABLE HEADER ---- */
-        const tableTop = y + 110;
-
-        doc.rect(50, tableTop, doc.page.width - 100, 32).fill("#020710");
-
-        doc.fontSize(10).font("Helvetica-Bold").fillColor("#FFFFFF");
-        doc.text("Service",            62,  tableTop + 10);
-        doc.text("Category",           280, tableTop + 10);
-        doc.text("Amount",             doc.page.width - 120, tableTop + 10);
-
-        /* ---- TABLE ROW ---- */
-        const rowY = tableTop + 32;
-        doc.rect(50, rowY, doc.page.width - 100, 38).fill("#F7F9FA");
-
-        doc.fontSize(11).font("Helvetica").fillColor("#111111");
-        doc.text(service?.name || "Service", 62, rowY + 12, { width: 200 });
-
-        doc.fontSize(9).fillColor("#555555")
-           .text(service?.category || "Government Services", 280, rowY + 14, { width: 160 });
-
-        doc.fontSize(12).font("Helvetica-Bold").fillColor("#111111")
-           .text(`Rs. ${total}`, doc.page.width - 130, rowY + 12, { align: "right", width: 80 });
-
-        /* ---- PRICE BREAKDOWN ---- */
-        const breakY = rowY + 55;
-
-        doc.fontSize(9).font("Helvetica").fillColor("#666666")
-           .text("Application / Form Charge:", 300, breakY)
-           .text(`Rs. ${appCharge}`, doc.page.width - 130, breakY, { align: "right", width: 80 });
-
-        doc.text("Service Charge:", 300, breakY + 16)
-           .text(`Rs. ${servCharge}`, doc.page.width - 130, breakY + 16, { align: "right", width: 80 });
-
-        /* ---- TOTAL BOX ---- */
-        const totalBoxY = breakY + 38;
-        doc.rect(300, totalBoxY, doc.page.width - 350, 36).fill("#020710");
-
-        doc.fontSize(12).font("Helvetica-Bold").fillColor("#FFFFFF")
-           .text("TOTAL AMOUNT", 310, totalBoxY + 10);
-
-        doc.fontSize(14).font("Helvetica-Bold").fillColor("#D0060D")
-           .text(`Rs. ${total}`, doc.page.width - 130, totalBoxY + 9, { align: "right", width: 80 });
-
-        /* ---- ORDER DETAILS ---- */
-        const detY = totalBoxY + 56;
-        doc.moveTo(50, detY).lineTo(doc.page.width - 50, detY)
-           .lineWidth(.5).strokeColor("#CCCCCC").stroke();
-
-        doc.fontSize(9).font("Helvetica").fillColor("#777777")
-           .text(`Order ID: ${order._id}`, 50, detY + 12)
-           .text(`Order Date: ${new Date(order.createdAt).toLocaleString("en-IN")}`, 50, detY + 26)
-           .text(`Completion Date: ${invoiceDate.toLocaleString("en-IN")}`, 50, detY + 40)
-           .text(`Status: Completed`, 50, detY + 54);
-
-        /* ---- DIGITAL SIGNATURE AREA ---- */
-        const sigY = detY + 90;
-        doc.moveTo(50, sigY).lineTo(doc.page.width - 50, sigY)
-           .lineWidth(.5).strokeColor("#CCCCCC").stroke();
-
-        doc.fontSize(10).font("Helvetica-Bold").fillColor("#333333")
-           .text("Authorised Signatory", doc.page.width - 220, sigY + 12);
-
-        doc.fontSize(9).font("Helvetica").fillColor("#777777")
-           .text("Verma Enterprises", doc.page.width - 220, sigY + 28)
-           .text("(Digitally Verified)", doc.page.width - 220, sigY + 44);
-
-        /* ---- FOOTER ---- */
-        const footY = doc.page.height - 70;
-        doc.rect(0, footY, doc.page.width, 70).fill("#020710");
-
-        doc.fontSize(9).font("Helvetica").fillColor("#99BABB")
-           .text("Thank you for choosing Verma Enterprises.", 50, footY + 14, { align: "center", width: doc.page.width - 100 })
-           .text("Mon–Sat · 10 AM – 7 PM  |  +91 95768 82823(WhatsApp), 9546853220  |  karthikvikash02@gmail.com", 50, footY + 30, { align: "center", width: doc.page.width - 100 })
-           .text("Dasarthapur Chowk, Mangalpur Road, West Champaran, Bihar 845105", 50, footY + 46, { align: "center", width: doc.page.width - 100 });
-
-        doc.end();
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+        res.send(buffer);
 
     } catch (err) {
         console.error("Invoice error:", err);
@@ -363,26 +262,66 @@ async function downloadInvoice(req, res) {
     }
 }
 
-/* =============================================
-   PUBLIC STATS — NO AUTH REQUIRED
-   GET /api/orders/stats
-   ─────────────────────────────────────────────
-   Returns live counts from the Order collection.
-   Used by the landing page hero stat counters.
-   Response shape:
-   {
-     success: true,
-     stats: {
-       total:     <number>,   // all orders ever placed
-       completed: <number>,   // status === "completed"
-       pending:   <number>,   // status === "pending"
-       rejected:  <number>    // status === "rejected"
-     }
-   }
-   ============================================= */
+/* Queue slow invoice PDF rendering in background */
+async function queueInvoice(req, res) {
+    try {
+        const order = await Order.findById(req.params.id).select("user status").lean();
+        if (!order) {
+            return res.status(404).json({ success: false, message: "Order not found" });
+        }
+        if (String(order.user) !== String(req.user.id) && req.user.role !== "admin") {
+            return res.status(403).json({ success: false, message: "Forbidden" });
+        }
+        if (order.status !== "completed") {
+            return res.status(400).json({
+                success: false,
+                message: "Invoice only available for completed orders"
+            });
+        }
+
+        const job = await jobQueue.enqueue(
+            "generate-invoice",
+            { orderId: req.params.id },
+            { ownerId: req.user.id }
+        );
+
+        res.status(202).json({
+            success: true,
+            queued: true,
+            jobId: job.jobId,
+            status: job.status
+        });
+    } catch (err) {
+        console.error("Queue invoice error:", err);
+        res.status(500).json({ success: false, message: "Failed to queue invoice" });
+    }
+}
+
+/* Queue slow CSV orders export for admin */
+async function queueOrdersExport(req, res) {
+    try {
+        const { status = "all", search = "" } = req.body || {};
+        const job = await jobQueue.enqueue(
+            "export-orders-csv",
+            { statusFilter: status, searchFilter: search },
+            { ownerId: req.user.id }
+        );
+
+        res.status(202).json({
+            success: true,
+            queued: true,
+            jobId: job.jobId,
+            status: job.status
+        });
+    } catch (err) {
+        console.error("Queue export error:", err);
+        res.status(500).json({ success: false, message: "Failed to queue export" });
+    }
+}
+
+/* PUBLIC STATS — NO AUTH REQUIRED - GET /api/orders/stats */
 async function getPublicStats(req, res) {
     try {
-        /* Run all counts in parallel for minimum latency */
         const [total, completed, pending, rejected] = await Promise.all([
             Order.countDocuments(),
             Order.countDocuments({ status: "completed" }),
@@ -390,6 +329,7 @@ async function getPublicStats(req, res) {
             Order.countDocuments({ status: "rejected" })
         ]);
 
+        res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
         res.json({
             success: true,
             stats: { total, completed, pending, rejected }
@@ -403,10 +343,13 @@ async function getPublicStats(req, res) {
 
 module.exports = {
     createOrder,
+    createCardOrder,
     getUserOrders,
     getAllOrders,
     updateOrderStatus,
     downloadInvoice,
+    queueInvoice,
+    queueOrdersExport,
     uploadFinalWork,
-    getPublicStats          /* ← new export */
+    getPublicStats
 };

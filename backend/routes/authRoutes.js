@@ -1,450 +1,474 @@
 const express = require("express");
-const router = express.Router();
-
-const User = require("../models/User");
-const Otp = require("../models/Otp");
-
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 
+const router = express.Router();
+
+const User = require("../models/User");
 const auth = require("../middleware/authMiddleware");
-const ActivityLog = require("../models/ActivityLog");
+const jobQueue = require("../utils/jobQueue");
+const { buildOtpEmailHtml } = require("../utils/emailTemplates");
+const {
+    normalizeIdentifier,
+    isStrongPassword,
+    isAllowedAdminIdentifier,
+    maskEmail,
+    getLockStatus,
+    recordFailedAttempt,
+    clearLoginAttempts,
+    createSingleUseOtp,
+    consumeSingleUseOtp
+} = require("../utils/securityHelpers");
 
-/* Normalize Login Identifier */
-
-function normalizeIdentifier(identifier){
-
-    return identifier
-    ?.trim()
-    ?.toLowerCase();
-
-}
-
-/* REGISTER */
-
+/* REGISTER (Customer accounts only) */
 router.post("/register", async (req, res) => {
     try {
         let { name, identifier, password } = req.body;
+        identifier = normalizeIdentifier(identifier);
+        name = String(name || "").trim();
 
-        identifier = identifier?.trim()?.toLowerCase();
-
-        const isEmail  = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
-        const isMobile = /^[6-9]\d{9}$/.test(identifier);
-
-        if (!isEmail && !isMobile) {
-            return res.json({
-                success: false,
-                message: "Enter a valid email or 10-digit mobile number ❌"
-            });
+        if (!name || !identifier || !password) {
+            return res.status(400).json({ success: false, message: "All fields required" });
         }
 
-        if (!name || !password) {
-            return res.json({ success: false, message: "All fields required ❌" });
+        if (!isStrongPassword(password)) {
+            return res.status(400).json({
+                success: false,
+                message: "Password must be at least 6 characters with uppercase, number, and symbol"
+            });
         }
 
         const existing = await User.findOne({ identifier });
         if (existing) {
-            return res.json({ success: false, message: "User already exists ❌" });
+            return res.status(409).json({ success: false, message: "Account already exists" });
         }
 
-        const hash = await bcrypt.hash(password, 10);
-
+        const hash = await bcrypt.hash(password, 12);
         await User.create({
-            name: name.trim(),
+            name,
             identifier,
             password: hash,
             role: "user"
         });
 
-        res.json({ success: true, message: "Registered successfully ✅" });
-
+        res.json({ success: true, message: "Registered successfully" });
     } catch (err) {
-        console.error(err);
-        res.json({ success: false, message: "Server error ❌" });
+        console.error("Register error:", err?.message || err);
+        res.status(500).json({ success: false, message: "Server error" });
     }
 });
 
-/* LOGIN */
-
+/* LOGIN — 5 failed attempts = 30-min lockout; Owner/Admin requires 7-digit OTP */
 router.post("/login", async (req, res) => {
-
     try {
+        const identifier = normalizeIdentifier(req.body?.identifier);
+        const password = String(req.body?.password || "");
 
-        let {
-            identifier,
-            password
-        } = req.body;
+        if (!identifier || !password) {
+            return res.status(400).json({ success: false, message: "Identifier and password required" });
+        }
 
-        identifier =
-        normalizeIdentifier(
-            identifier
-        );
-
-        const user =
-        await User.findOne({
-
-            identifier
-
-        });
-
+        const user = await User.findOne({ identifier });
         if (!user) {
-
-            return res.json({
-
-                success: false,
-
-                message:
-                "User not found ❌"
-
-            });
-
+            return res.status(401).json({ success: false, message: "Invalid credentials" });
         }
 
-        const match =
-        await bcrypt.compare(
+        const lock = getLockStatus(user);
+        if (lock.locked) {
+            return res.status(423).json({
+                success: false,
+                locked: true,
+                retryAfterMinutes: lock.remainingMinutes,
+                message: `Account locked after 5 failed login attempts. Try again in ${lock.remainingMinutes} minute(s).`
+            });
+        }
 
-            password.trim(),
-
-            user.password
-
-        );
-
+        const match = await bcrypt.compare(password.trim(), user.password);
         if (!match) {
-
-            return res.json({
-
+            const attempt = await recordFailedAttempt(user);
+            if (attempt.lockedNow) {
+                return res.status(423).json({
+                    success: false,
+                    locked: true,
+                    retryAfterMinutes: 30,
+                    message: "5 failed login attempts reached. Account locked for 30 minutes."
+                });
+            }
+            return res.status(401).json({
                 success: false,
-
-                message:
-                "Wrong password ❌"
-
+                attemptsRemaining: attempt.attemptsLeft,
+                message: `Invalid credentials (${attempt.attemptsLeft} attempt${attempt.attemptsLeft === 1 ? "" : "s"} left before 30-min lockout)`
             });
-
         }
 
-        /* Generate JWT Token */
+        await clearLoginAttempts(user._id);
 
-        const token =
-        jwt.sign(
-
-            {
-
-                id:
-                user._id,
-
-                role:
-                user.role
-
-            },
-
-            process.env.JWT_SECRET,
-
-            {
-
-                expiresIn:
-                "1d"
-
+        /* Owner / Administrator accounts must complete 7-digit one-use OTP verification (2-min TTL) */
+        if (user.role === "admin") {
+            if (!isAllowedAdminIdentifier(user.identifier)) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Administrator access restricted"
+                });
             }
 
+            const deliveryEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user.identifier)
+                ? user.identifier
+                : normalizeIdentifier((process.env.ADMIN_EMAIL || "").split(",")[0] || process.env.EMAIL_USER);
+
+            if (!deliveryEmail) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Owner email not configured for 2-factor OTP verification"
+                });
+            }
+
+            const { otp, expiresInSeconds } = await createSingleUseOtp(user.identifier, "admin-login");
+            const html = buildOtpEmailHtml({
+                purpose: "admin-login",
+                otp,
+                recipientName: user.name
+            });
+
+            await jobQueue.enqueue("send-email", {
+                to: deliveryEmail,
+                subject: "Owner Login 7-Digit OTP - Verma Enterprises",
+                html
+            });
+
+            return res.json({
+                success: true,
+                requiresOtp: true,
+                identifier: user.identifier,
+                maskedTarget: maskEmail(deliveryEmail),
+                expiresInSeconds,
+                message: `7-digit owner verification OTP sent to ${maskEmail(deliveryEmail)} (valid 2 mins, one-use only).`
+            });
+        }
+
+        const token = jwt.sign(
+            { id: user._id, role: user.role, name: user.name },
+            process.env.JWT_SECRET,
+            { expiresIn: "1d" }
         );
 
         res.json({
-
             success: true,
-
             token,
-
-            message:
-            "Login successful ✅"
-
+            message: "Login successful"
         });
-
+    } catch (err) {
+        console.error("Login error:", err?.message || err);
+        res.status(500).json({ success: false, message: "Server error" });
     }
-
-    catch (err) {
-
-        console.error(err);
-
-        res.json({
-
-            success: false,
-
-            message:
-            "Server error ❌"
-
-        });
-
-    }
-
 });
 
-/* RESET PASSWORD — User (no OTP)
-   Verifies: identifier + name must both match the stored account.
-   Body: { identifier, name, newPassword }
-*/
+/* VERIFY OWNER / ADMIN LOGIN 7-DIGIT ONE-USE OTP */
+router.post("/verify-admin-login-otp", async (req, res) => {
+    try {
+        const identifier = normalizeIdentifier(req.body?.identifier);
+        const otp = String(req.body?.otp || "").trim();
+
+        if (!identifier || !otp) {
+            return res.status(400).json({ success: false, message: "Admin identifier and 7-digit OTP required" });
+        }
+
+        const user = await User.findOne({ identifier });
+        if (!user || user.role !== "admin" || !isAllowedAdminIdentifier(user.identifier)) {
+            return res.status(403).json({ success: false, message: "Unauthorized" });
+        }
+
+        const lock = getLockStatus(user);
+        if (lock.locked) {
+            return res.status(423).json({
+                success: false,
+                locked: true,
+                retryAfterMinutes: lock.remainingMinutes,
+                message: `Account locked for ${lock.remainingMinutes} more minute(s) after 5 failed attempts.`
+            });
+        }
+
+        const consumed = await consumeSingleUseOtp(user.identifier, otp, "admin-login");
+        if (!consumed) {
+            const attempt = await recordFailedAttempt(user);
+            if (attempt.lockedNow) {
+                return res.status(423).json({
+                    success: false,
+                    locked: true,
+                    retryAfterMinutes: 30,
+                    message: "5 failed OTP attempts reached. Account locked for 30 minutes."
+                });
+            }
+            return res.status(400).json({
+                success: false,
+                attemptsRemaining: attempt.attemptsLeft,
+                message: `Invalid, expired, or already used 7-digit OTP (${attempt.attemptsLeft} attempt${attempt.attemptsLeft === 1 ? "" : "s"} left)`
+            });
+        }
+
+        await clearLoginAttempts(user._id);
+
+        const token = jwt.sign(
+            { id: user._id, role: user.role, name: user.name },
+            process.env.JWT_SECRET,
+            { expiresIn: "12h" }
+        );
+
+        res.json({
+            success: true,
+            token,
+            message: "Owner verification complete"
+        });
+    } catch (err) {
+        console.error("Verify admin OTP error:", err?.message || err);
+        res.status(500).json({ success: false, message: "Server error" });
+    }
+});
+
+/* RESET PASSWORD — User (no OTP, blocks admin accounts & locked accounts) */
 router.post("/reset-password", async (req, res) => {
     try {
         let { identifier, name, newPassword } = req.body;
-
         identifier = normalizeIdentifier(identifier);
+        name = String(name || "").trim();
 
-        // All fields required
         if (!identifier || !name || !newPassword) {
-            return res.json({
+            return res.status(400).json({
                 success: false,
-                message: "All fields are required ❌"
+                message: "Registered name, identifier, and new password are required"
             });
         }
 
-        // Password strength: min 6 chars, uppercase, digit, special char
-        const strongPwd = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{6,}$/;
-        if (!strongPwd.test(newPassword)) {
-            return res.json({
+        if (!isStrongPassword(newPassword)) {
+            return res.status(400).json({
                 success: false,
-                message: "Password must be ≥6 chars with uppercase, number & special character (e.g. Upper@123) ❌"
+                message: "Password must be at least 6 characters with uppercase, number, and symbol"
             });
         }
 
-        // Find user by identifier
         const user = await User.findOne({ identifier });
         if (!user) {
-            return res.json({
-                success: false,
-                message: "No account found with this email/mobile ❌"
-            });
+            return res.status(404).json({ success: false, message: "Account details do not match" });
         }
 
-        // Block admin from using this route
         if (user.role === "admin") {
-            return res.json({
+            return res.status(403).json({
                 success: false,
-                message: "Admin must use the admin reset flow ❌"
+                message: "Admin accounts must reset password via 7-digit email OTP verification"
             });
         }
 
-        // Verify name matches (case-insensitive, trimmed)
-        const storedName  = user.name.trim().toLowerCase();
-        const providedName = name.trim().toLowerCase();
-        if (storedName !== providedName) {
-            return res.json({
+        const lock = getLockStatus(user);
+        if (lock.locked) {
+            return res.status(423).json({
                 success: false,
-                message: "Name does not match our records ❌"
+                locked: true,
+                retryAfterMinutes: lock.remainingMinutes,
+                message: `Account is locked. Try again in ${lock.remainingMinutes} minute(s).`
             });
         }
 
-        // All checks passed — hash and save new password
-        const hash = await bcrypt.hash(newPassword, 10);
-        await User.updateOne({ identifier }, { password: hash });
+        if ((user.name || "").trim().toLowerCase() !== name.toLowerCase()) {
+            await recordFailedAttempt(user);
+            return res.status(400).json({
+                success: false,
+                message: "Account details do not match"
+            });
+        }
 
-        res.json({
-            success: true,
-            message: "Password reset successfully ✅ Please sign in."
-        });
+        const hash = await bcrypt.hash(newPassword, 12);
+        await User.updateOne(
+            { _id: user._id },
+            { $set: { password: hash, failedLoginAttempts: 0, lockUntil: null } }
+        );
 
+        res.json({ success: true, message: "Password updated successfully" });
     } catch (err) {
-        console.error("reset-password error:", err);
-        res.json({ success: false, message: "Server error ❌" });
+        console.error("Reset password error:", err?.message || err);
+        res.status(500).json({ success: false, message: "Server error" });
     }
 });
 
-/* CHANGE PASSWORD — Logged-in user from profile modal
-   Requires valid auth token.
-   Body: { newPassword }
-   Password rule: min 6 chars, uppercase, digit, special char (e.g. Upper@123)
-*/
+/* CHANGE PASSWORD — Logged-in user */
 router.post("/change-password", auth, async (req, res) => {
     try {
         const { newPassword } = req.body;
 
-        if (!newPassword) {
-            return res.json({
+        if (!isStrongPassword(newPassword)) {
+            return res.status(400).json({
                 success: false,
-                message: "New password is required ❌"
+                message: "Password must be at least 6 characters with uppercase, number, and symbol"
             });
         }
 
-        // Password strength validation
-        const strongPwd = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{6,}$/;
-        if (!strongPwd.test(newPassword)) {
-            return res.json({
+        if (req.user.role === "admin") {
+            return res.status(403).json({
                 success: false,
-                message: "Password must be ≥6 chars with uppercase, number & special character (e.g. Upper@123) ❌"
+                message: "Admin password changes require 7-digit email OTP verification"
             });
         }
 
-        const user = await User.findById(req.user.id);
-        if (!user) {
-            return res.json({ success: false, message: "User not found ❌" });
-        }
+        const hash = await bcrypt.hash(newPassword, 12);
+        await User.updateOne({ _id: req.user.id }, { $set: { password: hash } });
 
-        // Admin should use admin panel — not this route
-        if (user.role === "admin") {
-            return res.json({
-                success: false,
-                message: "Admin must use the admin panel to change password ❌"
-            });
-        }
-
-        const hash = await bcrypt.hash(newPassword, 10);
-        await User.updateOne({ _id: req.user.id }, { password: hash });
-
-        res.json({ success: true, message: "Password updated successfully ✅" });
-
+        res.json({ success: true, message: "Password changed" });
     } catch (err) {
-        console.error("change-password error:", err);
-        res.json({ success: false, message: "Server error ❌" });
+        console.error("Change password error:", err?.message || err);
+        res.status(500).json({ success: false, message: "Server error" });
     }
 });
 
-/* Current User Profile */
-
+/* GET CURRENT USER */
 router.get("/me", auth, async (req, res) => {
-
     try {
-
-        const user =
-        await User.findById(
-            req.user.id
-        ).select("-password");
-
+        const user = await User.findById(req.user.id).select("name identifier role createdAt").lean();
         if (!user) {
-
-            return res.status(404).json({
-
-                success: false,
-
-                message: "User not found"
-
-            });
-
+            return res.status(404).json({ success: false, message: "User not found" });
         }
-
-        res.json({
-
-            success: true,
-
-            user
-
-        });
-
+        res.json({ success: true, user });
+    } catch (err) {
+        console.error("Fetch /me error:", err?.message || err);
+        res.status(500).json({ success: false, message: "Server error" });
     }
-
-    catch (error) {
-
-        res.status(500).json({
-
-            success: false,
-
-            message: "Server error"
-
-        });
-
-    }
-
 });
 
-/* ADMIN CHANGE PASSWORD (called after OTP verified on frontend) */
+/* ADMIN CHANGE PASSWORD — Requires authenticated admin + atomic 7-digit single-use OTP */
 router.post("/admin-change-password-direct", auth, async (req, res) => {
     try {
-        const { newPassword } = req.body;
-
+        const { otp, newPassword } = req.body;
         const user = await User.findById(req.user.id);
 
-        if (!user || user.role !== "admin") {
-            return res.json({ success: false, message: "Unauthorized ❌" });
+        if (!user || user.role !== "admin" || !isAllowedAdminIdentifier(user.identifier)) {
+            return res.status(403).json({ success: false, message: "Unauthorized" });
         }
 
-        if (!newPassword) {
-            return res.json({ success: false, message: "Password required ❌" });
+        if (!isStrongPassword(newPassword)) {
+            return res.status(400).json({
+                success: false,
+                message: "Password must be at least 6 characters with uppercase, number, and symbol"
+            });
         }
 
-        const hash = await bcrypt.hash(newPassword, 10);
-        await User.updateOne({ _id: req.user.id }, { password: hash });
+        const consumed = await consumeSingleUseOtp(user.identifier, otp);
+        if (!consumed) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid, expired, or already used 7-digit OTP"
+            });
+        }
 
-        res.json({ success: true, message: "Password updated ✅" });
+        const hash = await bcrypt.hash(newPassword, 12);
+        await User.updateOne({ _id: user._id }, { $set: { password: hash } });
 
+        res.json({ success: true, message: "Admin password updated" });
     } catch (err) {
-        console.error(err);
-        res.json({ success: false, message: "Server error ❌" });
+        console.error("Admin change password error:", err?.message || err);
+        res.status(500).json({ success: false, message: "Server error" });
     }
 });
 
-/* ADMIN FORGOT PASSWORD — Send OTP */
+/* ADMIN FORGOT PASSWORD — Send 7-digit one-use OTP (2-minute TTL) */
 router.post("/admin-forgot-otp", async (req, res) => {
     try {
-        const { identifier } = req.body;
+        const identifier = normalizeIdentifier(req.body?.identifier);
 
         if (!identifier) {
-            return res.json({ success: false, message: "Email required ❌" });
-        }
-
-        const user = await User.findOne({ identifier: identifier.trim().toLowerCase() });
-
-        if (!user || user.role !== "admin") {
-            return res.json({ success: false, message: "Admin account not found ❌" });
-        }
-
-        const { Resend } = require("resend");
-        const resend = new Resend(process.env.RESEND_API_KEY);
-
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
-
-        await Otp.create({ identifier: identifier.trim().toLowerCase(), otp });
-
-        await resend.emails.send({
-            from: "Verma Enterprises <onboarding@resend.dev>",
-            to: identifier,
-            subject: "Admin Password Reset OTP - Verma Enterprises",
-            html: `
-                <div style="font-family:Arial,sans-serif;padding:30px;background:#f8f8f8;border-radius:12px;max-width:500px;margin:auto;border:1px solid #e5e5e5;">
-                    <h2 style="color:#D0060D;">Verma Enterprises — Admin Reset</h2>
-                    <p style="color:#333;font-size:16px;">Your password reset OTP:</p>
-                    <h1 style="font-size:32px;letter-spacing:4px;color:#111;margin:15px 0;">${otp}</h1>
-                    <p style="color:#666;font-size:14px;">Valid for 5 minutes. Do not share this with anyone.</p>
-                </div>
-            `
-        });
-
-        res.json({ success: true, message: "OTP sent to admin email ✅" });
-
-    } catch (err) {
-        console.error(err);
-        res.json({ success: false, message: "Server error ❌" });
-    }
-});
-
-/* ADMIN FORGOT PASSWORD — Verify OTP + Reset */
-router.post("/admin-forgot-reset", async (req, res) => {
-    try {
-        let { identifier, otp, newPassword } = req.body;
-
-        identifier = identifier?.trim()?.toLowerCase();
-
-        if (!identifier || !otp || !newPassword) {
-            return res.json({ success: false, message: "All fields required ❌" });
+            return res.status(400).json({ success: false, message: "Admin email required" });
         }
 
         const user = await User.findOne({ identifier });
-        if (!user || user.role !== "admin") {
-            return res.json({ success: false, message: "Admin account not found ❌" });
+        if (!user || user.role !== "admin" || !isAllowedAdminIdentifier(user.identifier)) {
+            return res.status(404).json({ success: false, message: "Admin account not found" });
         }
 
-        const valid = await Otp.findOne({ identifier, otp });
-        if (!valid) {
-            return res.json({ success: false, message: "Invalid OTP ❌" });
-        }
+        const { otp, expiresInSeconds } = await createSingleUseOtp(identifier, "admin-forgot");
+        const html = buildOtpEmailHtml({
+            purpose: "admin-forgot",
+            otp,
+            recipientName: user.name
+        });
 
-        const hash = await bcrypt.hash(newPassword, 10);
-        await User.updateOne({ identifier }, { password: hash });
-        await Otp.deleteMany({ identifier });
+        const job = await jobQueue.enqueue("send-email", {
+            to: identifier,
+            subject: "Admin Password Reset 7-Digit OTP - Verma Enterprises",
+            html
+        });
 
-        res.json({ success: true, message: "Password reset successfully ✅" });
-
+        res.json({
+            success: true,
+            queued: true,
+            jobId: job.jobId,
+            expiresInSeconds,
+            message: "7-digit OTP sent to admin email (valid 2 minutes, one-use only)"
+        });
     } catch (err) {
-        console.error(err);
-        res.json({ success: false, message: "Server error ❌" });
+        console.error("Admin forgot OTP error:", err?.message || err);
+        res.status(500).json({ success: false, message: "Server error" });
     }
 });
 
-module.exports =
-router;
+/* ADMIN FORGOT PASSWORD — Verify 7-digit single-use OTP + Reset */
+router.post("/admin-forgot-reset", async (req, res) => {
+    try {
+        const identifier = normalizeIdentifier(req.body?.identifier);
+        const otp = String(req.body?.otp || "").trim();
+        const newPassword = String(req.body?.newPassword || "");
+
+        if (!identifier || !otp || !newPassword) {
+            return res.status(400).json({ success: false, message: "All fields required" });
+        }
+
+        if (!isStrongPassword(newPassword)) {
+            return res.status(400).json({
+                success: false,
+                message: "Password must be at least 6 characters with uppercase, number, and symbol"
+            });
+        }
+
+        const user = await User.findOne({ identifier });
+        if (!user || user.role !== "admin" || !isAllowedAdminIdentifier(user.identifier)) {
+            return res.status(404).json({ success: false, message: "Admin account not found" });
+        }
+
+        const lock = getLockStatus(user);
+        if (lock.locked) {
+            return res.status(423).json({
+                success: false,
+                locked: true,
+                retryAfterMinutes: lock.remainingMinutes,
+                message: `Account locked for ${lock.remainingMinutes} more minute(s) after failed attempts.`
+            });
+        }
+
+        const consumed = await consumeSingleUseOtp(identifier, otp, "admin-forgot");
+        if (!consumed) {
+            const attempt = await recordFailedAttempt(user);
+            if (attempt.lockedNow) {
+                return res.status(423).json({
+                    success: false,
+                    locked: true,
+                    retryAfterMinutes: 30,
+                    message: "5 failed OTP attempts reached. Account locked for 30 minutes."
+                });
+            }
+            return res.status(400).json({
+                success: false,
+                attemptsRemaining: attempt.attemptsLeft,
+                message: `Invalid, expired, or already used 7-digit OTP (${attempt.attemptsLeft} left)`
+            });
+        }
+
+        const hash = await bcrypt.hash(newPassword, 12);
+        await User.updateOne(
+            { _id: user._id },
+            { $set: { password: hash, failedLoginAttempts: 0, lockUntil: null } }
+        );
+
+        res.json({ success: true, message: "Admin password reset successfully" });
+    } catch (err) {
+        console.error("Admin forgot reset error:", err?.message || err);
+        res.status(500).json({ success: false, message: "Server error" });
+    }
+});
+
+module.exports = router;

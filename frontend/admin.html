@@ -1,548 +1,557 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Verma Enterprises — Admin</title>
+    <meta name="robots" content="noindex, nofollow">
+    <title>Verma Enterprises — Admin Console</title>
 
-    <link rel="shortcut icon" href="./logo.png">
-    <link rel="icon" type="image/png" href="./logo.png">
+    <script>
+        try {
+            var _t = localStorage.getItem("ve-admin-theme") || "dark";
+            document.documentElement.setAttribute("data-theme", _t === "light" ? "light" : "dark");
+        } catch (e) {}
+    </script>
 
-    <!-- Google Fonts — matching the user-side premium typography -->
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
+    <link rel="icon" type="image/webp" sizes="96x96" href="./logo-96.webp">
+    <link rel="apple-touch-icon" href="./logo.png">
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800;900&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
-        rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
-    <!-- Chart.js for Revenue Analytics -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
+    <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
     <link rel="stylesheet" href="adminstyle.css">
 </head>
 
 <body class="admin-body">
 
-    <!-- =============================================
-         PAGE LOADER
-    ============================================= -->
-    <div id="adminPageLoader" class="admin-page-loader">
-        <div class="apl-inner">
-            <div class="apl-ring-wrap">
-                <div class="apl-core">⚡</div>
-                <div class="apl-ring r1"></div>
-                <div class="apl-ring r2"></div>
-                <div class="apl-ring r3"></div>
-            </div>
-            <div class="apl-brand">
-                <span class="apl-verma">VERMA</span>
-                <span class="apl-ent">ENTERPRISES</span>
-            </div>
-            <div class="apl-sub">Admin Control Panel</div>
-            <div class="apl-bar-wrap">
-                <div class="apl-bar" id="adminLoaderBar"></div>
-            </div>
-            <p class="apl-msg" id="adminLoaderMsg">Authenticating session...</p>
-        </div>
-    </div>
+    <!-- Mobile Backdrop for Sidebar Drawer -->
+    <div id="adminSidebarBackdrop" class="admin-backdrop hidden" onclick="toggleAdminDrawer(false)"></div>
 
-
-    <!-- =============================================
-         SIDEBAR NAVIGATION
-    ============================================= -->
+    <!-- SIDEBAR NAVIGATION -->
     <aside class="admin-sidebar" id="adminSidebar">
-
-        <!-- Brand block — animated ring logo + wordmark -->
-        <div class="admin-brand-premium">
-
-            <div class="brand-logo-ring">
-                <div class="brand-logo-inner">
-                    <span class="brand-logo-icon">⚡</span>
-                </div>
-                <div class="brand-ring-1"></div>
-                <div class="brand-ring-2"></div>
-            </div>
-
+        <div class="admin-brand-header">
+                <picture>
+                    <source srcset="./logo.avif" type="image/avif">
+                    <source srcset="./logo.webp" type="image/webp">
+                    <img src="./logo.png" alt="Verma Enterprises" width="44" height="44" onerror="this.style.display='none'">
+                </picture>
             <div class="brand-text-block">
-                <div class="brand-name-line">
-                    <span class="brand-verma">VERMA</span>
-                    <span class="brand-dot">·</span>
-                </div>
-                <span class="brand-enterprises">ENTERPRISES</span>
-                <div class="brand-tagline">Admin Control Panel</div>
+                <span class="brand-name">Verma Enterprises</span>
+                <span class="brand-tagline">Admin Console · Mon–Sun</span>
             </div>
-
-            <!-- Live status indicator -->
-            <div class="brand-live-pill">
-                <span class="brand-live-dot"></span>
-                <span>Live</span>
-            </div>
-
+            <button type="button" class="drawer-close-btn" onclick="toggleAdminDrawer(false)" aria-label="Close sidebar">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
         </div>
 
-        <!-- Primary nav links — IDs/hrefs preserved for JS scroll logic -->
         <nav class="admin-menu" id="adminNav">
-
-            <a href="#dashboard" class="active" onclick="setActiveNav(this)">
-                <span class="menu-icon">📊</span>
-                <span class="menu-label">Dashboard</span>
+            <a href="#dashboard" class="active" onclick="setActiveNav(this, event);toggleAdminDrawer(false)">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+                <span class="menu-label">Overview</span>
             </a>
 
-            <a href="#ordersSection" onclick="setActiveNav(this)">
-                <span class="menu-icon">📋</span>
+            <a href="#ordersSection" onclick="setActiveNav(this, event);toggleAdminDrawer(false)">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
                 <span class="menu-label">Orders</span>
-                <!-- Badge populated by JS if pending orders exist -->
-                <span class="nav-badge hidden" id="pendingNavBadge"></span>
+                <span class="nav-badge hidden" id="pendingNavBadge">0</span>
             </a>
 
-            <a href="#servicesSection" onclick="setActiveNav(this)">
-                <span class="menu-icon">⚙️</span>
+            <a href="#servicesSection" onclick="setActiveNav(this, event);toggleAdminDrawer(false)">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
                 <span class="menu-label">Services</span>
             </a>
 
-            <a href="#revenueSection" onclick="setActiveNav(this)">
-                <span class="menu-icon">💰</span>
+            <a href="#cardsSection" onclick="setActiveNav(this, event);toggleAdminDrawer(false)">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 13h6"/></svg>
+                <span class="menu-label">Shaadi Cards</span>
+            </a>
+
+            <a href="#revenueSection" onclick="setActiveNav(this, event);toggleAdminDrawer(false)">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                 <span class="menu-label">Revenue</span>
             </a>
-
-            <a href="#activitySection" onclick="setActiveNav(this)">
-                <span class="menu-icon">📝</span>
-                <span class="menu-label">Activity Logs</span>
-            </a>
-
-            <a href="#" onclick="openAdminProfile(); return false;">
-                <span class="menu-icon">👤</span>
-                <span class="menu-label">Profile</span>
-            </a>
-
-            <a href="#" onclick="logout(); return false;" class="nav-logout">
-                <span class="menu-icon">🚪</span>
-                <span class="menu-label">Logout</span>
-            </a>
-
         </nav>
 
+        <div class="sidebar-footer-actions">
+            <a href="#" onclick="openAdminProfile(); return false;" class="sidebar-foot-btn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                <span>Admin Profile</span>
+            </a>
+            <a href="#" onclick="logout(); return false;" class="sidebar-foot-btn danger">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                <span>Sign Out</span>
+            </a>
+        </div>
     </aside>
 
-
-    <!-- =============================================
-         MAIN CONTENT AREA
-    ============================================= -->
+    <!-- MAIN WORKSPACE -->
     <main class="admin-main" id="adminMain">
 
-        <!-- ── TOPBAR ──────────────────────────── -->
+        <!-- TOPBAR -->
         <header class="admin-topbar">
-
-            <div class="topbar-left">
-                <h1>Welcome, Admin</h1>
-                <p>Manage Verma Enterprises professionally</p>
+            <div class="topbar-left-group">
+                <button type="button" class="admin-hamburger" onclick="toggleAdminDrawer(true)" aria-label="Open navigation">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+                </button>
+                <div class="topbar-left">
+                    <div class="admin-env-pill">ADMIN PANEL</div>
+                    <h1>Dashboard</h1>
+                    <p>Manage customer applications, services &amp; revenue</p>
+                </div>
             </div>
 
-            <!-- Global order search -->
-            <div class="admin-search">
-                <span class="admin-search-icon">🔍</span>
-                <input id="searchBox" type="text" placeholder="Search orders by name, service, status..."
-                    onkeyup="loadOrders()">
-            </div>
+            <div class="topbar-right-controls">
+                <div class="admin-search">
+                    <svg class="admin-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <input id="searchBox" type="text" placeholder="Search orders by customer, service, or status..." autocomplete="off">
+                </div>
 
+                <button type="button" class="admin-theme-btn" data-theme-toggle onclick="toggleAdminTheme()" title="Switch to Light Mode" aria-label="Switch to Light Theme">
+                    <svg class="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                    <svg class="icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                    <span>Theme</span>
+                </button>
+
+                <a href="index.html?guest=1" target="_blank" rel="noopener noreferrer" class="topbar-site-link" title="Open Customer Portal in New Tab">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                    <span>User Site</span>
+                </a>
+            </div>
         </header>
 
-
-        <!-- ── DASHBOARD STATS ─────────────────── -->
+        <!-- DASHBOARD KPI CARDS -->
         <section id="dashboard" class="dashboard-stats-section">
-
             <div class="admin-stats">
-
-                <div class="admin-card gold stat-card" data-stat="total">
-                    <div class="stat-icon-wrap">📋</div>
-                    <h3 id="totalOrders">0</h3>
-                    <p>Total Orders</p>
-                    <div class="stat-bar-bg">
-                        <div class="stat-bar-fill"></div>
-                    </div>
+                <div class="admin-card stat-card" data-stat="total">
+                    <span class="stat-label-top">Total Orders</span>
+                    <h3 id="totalOrders" class="mono">—</h3>
+                    <div class="stat-bar-bg"><div class="stat-bar-fill"></div></div>
                 </div>
 
-                <div class="admin-card gold stat-card" data-stat="pending">
-                    <div class="stat-icon-wrap">⏳</div>
-                    <h3 id="pendingOrders">0</h3>
-                    <p>Pending</p>
-                    <div class="stat-bar-bg">
-                        <div class="stat-bar-fill pending"></div>
-                    </div>
+                <div class="admin-card stat-card" data-stat="pending">
+                    <span class="stat-label-top">Pending Review</span>
+                    <h3 id="pendingOrders" class="mono">—</h3>
+                    <div class="stat-bar-bg"><div class="stat-bar-fill pending"></div></div>
                 </div>
 
-                <div class="admin-card gold stat-card" data-stat="completed">
-                    <div class="stat-icon-wrap">✅</div>
-                    <h3 id="completedOrders">0</h3>
-                    <p>Completed</p>
-                    <div class="stat-bar-bg">
-                        <div class="stat-bar-fill completed"></div>
-                    </div>
+                <div class="admin-card stat-card" data-stat="completed">
+                    <span class="stat-label-top">Completed</span>
+                    <h3 id="completedOrders" class="mono">—</h3>
+                    <div class="stat-bar-bg"><div class="stat-bar-fill completed"></div></div>
                 </div>
 
-                <div class="admin-card gold stat-card" data-stat="rejected">
-                    <div class="stat-icon-wrap">❌</div>
-                    <h3 id="rejectedOrders">0</h3>
-                    <p>Rejected</p>
-                    <div class="stat-bar-bg">
-                        <div class="stat-bar-fill rejected"></div>
-                    </div>
+                <div class="admin-card stat-card" data-stat="rejected">
+                    <span class="stat-label-top">Rejected</span>
+                    <h3 id="rejectedOrders" class="mono">—</h3>
+                    <div class="stat-bar-bg"><div class="stat-bar-fill rejected"></div></div>
                 </div>
-
             </div>
-
         </section>
 
-
-        <!-- ── ORDERS MANAGEMENT ──────────────── -->
+        <!-- ORDERS MANAGEMENT -->
         <section id="ordersSection" class="admin-section">
-
             <div class="section-header">
                 <div>
-                    <div class="section-label">Management</div>
-                    <h2>All Orders</h2>
+                    <div class="section-label">Order Queue</div>
+                    <h2>Customer Applications</h2>
+                </div>
+                <div class="section-actions-group">
+                    <button type="button" class="btn-secondary-sm" onclick="loadOrders(true)">Refresh Orders</button>
+                    <button type="button" class="btn-primary-sm" onclick="queueExportOrders()">Export CSV</button>
                 </div>
             </div>
 
-            <!-- Orders rendered by renderOrders() in admin.js -->
             <div id="orders" class="orders-grid"></div>
-
         </section>
 
-
-        <!-- ── SERVICES MANAGEMENT ────────────── -->
+        <!-- SERVICES MANAGEMENT -->
         <section id="servicesSection" class="admin-section">
-
             <div class="section-header">
                 <div>
-                    <div class="section-label">Configuration</div>
-                    <h2>Add Service</h2>
+                    <div class="section-label">Catalog &amp; Pricing</div>
+                    <h2>Add New Service</h2>
                 </div>
             </div>
 
-            <!-- Add service form — all input IDs preserved for admin.js -->
             <div class="admin-form-card">
-
                 <div class="admin-form">
-
                     <div class="form-field-wrap">
-                        <label class="form-label">Service Name</label>
+                        <label class="form-label" for="name">Service Name</label>
                         <input id="name" type="text" placeholder="e.g. Passport Application">
                     </div>
 
                     <div class="form-field-wrap">
-                        <label class="form-label">Category</label>
+                        <label class="form-label" for="serviceCategory">Category</label>
                         <select id="serviceCategory" class="admin-select">
-                            <option value="Government Services">🏛️ Government Services</option>
-                            <option value="Education Services">🎓 Education Services</option>
-                            <option value="Printing Services">🖨️ Printing Services</option>
-                            <option value="ID Card Services">🪪 ID Card Services</option>
-                            <option value="Pension & Welfare Services">🏥 Pension & Welfare Services</option>
+                            <option value="Government Services">Government Services</option>
+                            <option value="Education Services">Education Services</option>
+                            <option value="Printing Services">Printing Services</option>
+                            <option value="ID Card Services">ID Card Services</option>
+                            <option value="Pension & Welfare Services">Pension &amp; Welfare Services</option>
                         </select>
                     </div>
 
                     <div class="form-field-wrap">
-                        <label class="form-label">Application / Form Charge (₹)</label>
+                        <label class="form-label" for="applicationCharge">Application / Form Charge (₹)</label>
                         <input id="applicationCharge" type="number" placeholder="0">
                     </div>
 
                     <div class="form-field-wrap">
-                        <label class="form-label">Our Service Charge (₹)</label>
+                        <label class="form-label" for="serviceCharge">Service Fee (₹)</label>
                         <input id="serviceCharge" type="number" placeholder="0">
                     </div>
 
-                    <!-- Live total price preview — updated by setupPriceCalculator() -->
                     <div class="total-price-display">
-                        <span class="tpd-label">Total Price</span>
-                        <span class="tpd-value">₹<span id="totalPriceDisplay">0</span></span>
+                        <span class="tpd-label">Total Customer Price</span>
+                        <span class="tpd-value mono">₹<span id="totalPriceDisplay">0</span></span>
                     </div>
 
                     <div class="form-field-wrap">
-                        <label class="form-label">Required Documents <span style="opacity:.5;font-weight:400">(comma
-                                separated)</span></label>
-                        <input id="documents" type="text" placeholder="Aadhaar Card, PAN Card, Photo">
+                        <label class="form-label" for="documents">Required Documents <span class="hint-light">(comma separated)</span></label>
+                        <input id="documents" type="text" placeholder="Aadhaar Card, PAN Card, Passport Photo">
                     </div>
 
-                    <button class="form-submit-btn" onclick="addService()">
-                        <span>➕</span> Add Service
-                    </button>
-
+                    <div class="form-field-submit">
+                        <button type="button" class="form-submit-btn" onclick="addService()">Add Service to Catalog</button>
+                    </div>
                 </div>
-
             </div>
 
-
-            <!-- Service search & filter bar — inputs hooked by setupServiceSearch() -->
+            <!-- Search & Filters -->
             <div class="service-filter-bar">
-
                 <div class="service-search-wrap">
-                    <span class="sf-icon">🔍</span>
-                    <input id="serviceSearchInput" type="text" placeholder="Search by name, category..."
-                        autocomplete="off">
+                    <svg class="sf-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <input id="serviceSearchInput" type="text" placeholder="Search services by name or category..." autocomplete="off">
                 </div>
 
                 <select id="serviceCategoryFilter" class="admin-select sf-select">
                     <option value="all">All Categories</option>
-                    <option value="Government Services">🏛️ Government</option>
-                    <option value="Education Services">🎓 Education</option>
-                    <option value="Printing Services">🖨️ Printing</option>
-                    <option value="ID Card Services">🪪 ID Card</option>
-                    <option value="Pension & Welfare Services">🏥 Pension & Welfare</option>
+                    <option value="Government Services">Government</option>
+                    <option value="Education Services">Education</option>
+                    <option value="Printing Services">Printing</option>
+                    <option value="ID Card Services">ID Card</option>
+                    <option value="Pension & Welfare Services">Pension &amp; Welfare</option>
                 </select>
 
                 <select id="serviceSortFilter" class="admin-select sf-select">
                     <option value="default">Sort: Default</option>
                     <option value="name">Sort: A–Z</option>
-                    <option value="price-asc">Price: Low → High</option>
-                    <option value="price-desc">Price: High → Low</option>
+                    <option value="price-asc">Price: Low to High</option>
+                    <option value="price-desc">Price: High to Low</option>
                 </select>
-
             </div>
 
             <div class="section-header section-gap">
                 <div>
-                    <div class="section-label">All</div>
-                    <h2>Services</h2>
+                    <div class="section-label">Active Catalog</div>
+                    <h2>All Services</h2>
                 </div>
             </div>
 
-            <!-- Services grid — rendered by renderServiceList() in admin.js -->
             <div id="list" class="admin-services-grid"></div>
-
         </section>
 
-
-        <!-- ── REVENUE ANALYTICS ──────────────── -->
-        <section id="revenueSection" class="admin-section">
-
+        <!-- Marriage Cards Inventory & Management -->
+        <section id="cardsSection" class="admin-section">
             <div class="section-header">
                 <div>
-                    <div class="section-label">Financials</div>
+                    <div class="section-label">Wedding Stationery Catalog</div>
+                    <h2>Shaadi Cards Manager</h2>
+                </div>
+                <div class="section-actions-group">
+                    <button type="button" class="btn-secondary-sm" onclick="loadAdminCards(true)">Refresh Cards</button>
+                </div>
+            </div>
+
+            <div class="admin-form-card">
+                <div class="admin-form admin-cards-form">
+                    <div class="form-field-wrap">
+                        <label class="form-label" for="cardTitle">Card Title</label>
+                        <input id="cardTitle" type="text" placeholder="e.g. Royal Peacock Gold Foil Card">
+                    </div>
+
+                    <div class="form-field-wrap">
+                        <label class="form-label" for="cardCode">Card Code (optional)</label>
+                        <input id="cardCode" type="text" placeholder="e.g. SC-105">
+                    </div>
+
+                    <div class="form-field-wrap">
+                        <label class="form-label" for="cardSize">Actual Size (any dimension)</label>
+                        <input id="cardSize" type="text" placeholder="e.g. 9 x 6 inches or 22 x 15 cm">
+                    </div>
+
+                    <div class="form-field-wrap">
+                        <label class="form-label" for="cardFinish">Paper &amp; Finish</label>
+                        <input id="cardFinish" type="text" placeholder="e.g. 320 GSM Ivory Foil">
+                    </div>
+
+                    <div class="form-field-wrap">
+                        <label class="form-label" for="cardPrice">Price (₹)</label>
+                        <input id="cardPrice" type="number" min="0" placeholder="e.g. 18">
+                    </div>
+
+                    <div class="form-field-wrap">
+                        <label class="form-label" for="cardPriceUnit">Price Unit</label>
+                        <select id="cardPriceUnit" class="admin-select">
+                            <option value="per card">Per Card</option>
+                            <option value="per 50 cards">Per 50 Cards</option>
+                            <option value="per 100 cards">Per 100 Cards</option>
+                        </select>
+                    </div>
+
+                    <div class="form-field-wrap">
+                        <label class="form-label" for="cardMinQty">Min Order Qty (at least 100)</label>
+                        <input id="cardMinQty" type="number" min="100" value="100">
+                    </div>
+
+                    <div class="form-field-wrap">
+                        <label class="form-label" for="cardStock">Available Stock (default 1500)</label>
+                        <input id="cardStock" type="number" min="0" value="1500">
+                    </div>
+
+                    <div class="form-field-wrap form-span-2">
+                        <label class="form-label" for="cardDesc">Card Details &amp; Printing Notes</label>
+                        <input id="cardDesc" type="text" placeholder="Includes matching envelope, metallic screen print options...">
+                    </div>
+
+                    <div class="form-field-wrap form-span-2">
+                        <label class="form-label">Card Sample Photos (up to 6)</label>
+                        <label class="admin-card-dropzone" for="cardImagesInput">
+                            <input type="file" id="cardImagesInput" multiple accept=".jpg,.jpeg,.png,.webp,.avif,image/*" style="display:none" onchange="previewAdminCardPhotos(this.files, 'cardPhotoPreviewStrip')">
+                            <span id="cardPhotoDropText">Click to upload card front / inside photos</span>
+                        </label>
+                        <div id="cardPhotoPreviewStrip" class="admin-card-previews"></div>
+                    </div>
+
+                    <div class="form-submit-wrap form-span-2">
+                        <button type="button" class="add-card-submit-btn" id="addCardBtn" onclick="addAdminCard()">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                                <line x1="12" y1="5" x2="12" y2="19"/>
+                                <line x1="5" y1="12" x2="19" y2="12"/>
+                            </svg>
+                            <span>Add Shaadi Card</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section-header section-gap">
+                <div>
+                    <div class="section-label">Active Samples &amp; Stock</div>
+                    <h2>All Marriage Cards</h2>
+                </div>
+            </div>
+
+            <div id="adminCardsList" class="admin-cards-grid"></div>
+        </section>
+
+        <!-- Revenue analytics -->
+        <section id="revenueSection" class="admin-section">
+            <div class="section-header">
+                <div>
+                    <div class="section-label">Financial Overview</div>
                     <h2>Revenue Analytics</h2>
                 </div>
             </div>
 
-            <!-- Revenue stat cards -->
             <div class="admin-stats revenue-stats">
-
-                <div class="admin-card gold revenue-card">
-                    <div class="rev-icon">🌅</div>
-                    <h3 id="todayRevenue">₹0</h3>
-                    <p>Today</p>
+                <div class="admin-card revenue-card">
+                    <span class="stat-label-top">Today</span>
+                    <h3 id="todayRevenue" class="mono">₹0</h3>
                 </div>
-
-                <div class="admin-card gold revenue-card">
-                    <div class="rev-icon">📅</div>
-                    <h3 id="weeklyRevenue">₹0</h3>
-                    <p>This Week</p>
+                <div class="admin-card revenue-card">
+                    <span class="stat-label-top">Last 7 Days</span>
+                    <h3 id="weeklyRevenue" class="mono">₹0</h3>
                 </div>
-
-                <div class="admin-card gold revenue-card">
-                    <div class="rev-icon">🗓️</div>
-                    <h3 id="monthlyRevenue">₹0</h3>
-                    <p>This Month</p>
+                <div class="admin-card revenue-card">
+                    <span class="stat-label-top">This Month</span>
+                    <h3 id="monthlyRevenue" class="mono">₹0</h3>
                 </div>
-
-                <div class="admin-card gold revenue-card">
-                    <div class="rev-icon">💎</div>
-                    <h3 id="totalRevenue">₹0</h3>
-                    <p>All Time</p>
+                <div class="admin-card revenue-card highlight">
+                    <span class="stat-label-top">All-Time Gross</span>
+                    <h3 id="totalRevenue" class="mono">₹0</h3>
                 </div>
-
             </div>
 
-            <!-- Chart canvases — drawn by drawCharts() in admin.js -->
             <div class="chart-grid">
-
                 <div class="chart-card">
                     <div class="chart-card-header">
-                        <h3>Revenue Comparison</h3>
+                        <h3>Revenue Breakdown</h3>
                         <span class="chart-badge">Bar</span>
                     </div>
-                    <canvas id="barChart"></canvas>
+                    <div class="chart-canvas-wrap"><canvas id="barChart"></canvas></div>
                 </div>
 
                 <div class="chart-card">
                     <div class="chart-card-header">
-                        <h3>Growth Trend</h3>
+                        <h3>Growth Trajectory</h3>
                         <span class="chart-badge">Line</span>
                     </div>
-                    <canvas id="lineChart"></canvas>
+                    <div class="chart-canvas-wrap"><canvas id="lineChart"></canvas></div>
                 </div>
-
             </div>
-
         </section>
 
+    </main>
 
-        <!-- ── ACTIVITY LOGS ──────────────────── -->
-        <section id="activitySection" class="admin-section">
-
-            <div class="section-header">
-                <div>
-                    <div class="section-label">Audit Trail</div>
-                    <h2>Activity Logs</h2>
-                </div>
-            </div>
-
-            <!-- Activity search bar — oninput calls loadActivityLogs() in admin.js -->
-            <div class="activity-search-bar">
-                <div class="activity-search-input-wrap">
-                    <span>🔍</span>
-                    <input id="activitySearchInput" type="text" placeholder="Search logs by action..."
-                        oninput="loadActivityLogs()">
-                </div>
-                <button class="activity-refresh-btn" onclick="loadActivityLogs()">
-                    🔄 Refresh
-                </button>
-            </div>
-
-            <!-- Activity log list — populated by loadActivityLogs() in admin.js -->
-            <div id="activityLogList" class="activity-log-list">
-                <div class="activity-log-empty">Loading activity logs...</div>
-            </div>
-
-        </section>
-
-    </main><!-- /admin-main -->
-
-
-    <!-- =============================================
-         ADMIN PROFILE MODAL
-         All input IDs preserved for admin.js
-    ============================================= -->
+    <!-- ADMIN PROFILE MODAL -->
     <div id="adminProfileModal" class="admin-modal hidden">
         <div class="admin-modal-box">
-
             <div class="modal-header">
                 <h2>Admin Profile</h2>
-                <button class="modal-close-x" onclick="closeAdminProfile()">✕</button>
+                <button type="button" class="modal-close-x" onclick="closeAdminProfile()" aria-label="Close">✕</button>
             </div>
 
-            <!-- Read-only fields populated by openAdminProfile() -->
             <div class="modal-field-wrap">
-                <span class="mf-icon">👤</span>
                 <input type="text" id="adminName" readonly placeholder="Admin Name">
             </div>
-
             <div class="modal-field-wrap">
-                <span class="mf-icon">📧</span>
                 <input type="text" id="adminIdentifier" readonly placeholder="Email / Mobile">
             </div>
 
-            <div class="modal-divider">
-                <span>Change Password via OTP</span>
-            </div>
+            <div class="modal-divider"><span>Change Password</span></div>
 
-            <!-- New password with strength bar -->
-            <p style="font-family:'DM Sans',sans-serif;font-size:12px;color:rgba(255,255,255,.45);
-                margin:0 0 10px;line-height:1.5;">
-                Must be ≥6 chars with uppercase, number &amp; special character
-            </p>
+            <p class="pwd-hint-note">Minimum 6 chars with uppercase letter, number, and symbol.</p>
 
             <div class="modal-field-wrap">
-                <span class="mf-icon">🔒</span>
-                <input type="password" id="adminPass" placeholder="New Password"
-                    oninput="checkAdminProfilePwdStrength(this.value)">
-                <span class="admin-eye" onclick="toggleAdminPass('adminPass',this)">👁</span>
+                <input type="password" id="adminPass" placeholder="New Password" oninput="checkAdminProfilePwdStrength(this.value)">
+                <span class="admin-eye" onclick="toggleAdminPass('adminPass',this)">Show</span>
             </div>
-
-            <!-- Strength bar -->
             <div class="admin-pwd-strength-wrap">
                 <div class="admin-pwd-strength-bar" id="adminProfileStrengthBar"></div>
             </div>
             <p class="admin-pwd-strength-msg" id="adminProfileStrengthMsg"></p>
 
             <div class="modal-field-wrap">
-                <span class="mf-icon">🔒</span>
                 <input type="password" id="adminConfirm" placeholder="Confirm Password">
-                <span class="admin-eye" onclick="toggleAdminPass('adminConfirm',this)">👁</span>
+                <span class="admin-eye" onclick="toggleAdminPass('adminConfirm',this)">Show</span>
             </div>
 
             <div class="modal-field-wrap">
-                <span class="mf-icon">📨</span>
-                <input type="text" id="adminOtp" placeholder="Enter OTP received on email">
+                <input type="text" id="adminOtp" maxlength="7" inputmode="numeric" pattern="[0-9]*" placeholder="Enter 7-digit OTP sent to email (2 min)">
             </div>
 
-            <!-- Buttons — properly laid out -->
-            <div class="modal-btn-row" style="margin-top:4px;">
-                <button class="modal-btn-primary" onclick="sendAdminOtp()">Send OTP</button>
-                <button class="modal-btn-primary" onclick="changeAdminPassword()">Update Password</button>
+            <div class="modal-btn-row">
+                <button type="button" class="modal-btn-secondary" id="adminProfileSendOtpBtn" onclick="sendAdminOtp()">Send OTP</button>
+                <button type="button" class="modal-btn-primary" id="adminProfileUpdateBtn" onclick="changeAdminPassword()">Update Password</button>
             </div>
-            <div style="margin-top:10px;">
-                <button class="modal-btn-cancel" onclick="closeAdminProfile()">Close</button>
-            </div>
-
+            <button type="button" class="modal-btn-cancel" onclick="closeAdminProfile()">Close</button>
         </div>
     </div>
 
-
-    <!-- =============================================
-         EDIT SERVICE MODAL
-         All input IDs and onchange calls preserved for admin.js
-    ============================================= -->
+    <!-- EDIT SERVICE MODAL -->
     <div id="editServiceModal" class="admin-modal hidden">
         <div class="admin-modal-box">
-
             <div class="modal-header">
                 <h2>Edit Service</h2>
-                <button class="modal-close-x" onclick="closeEditService()">✕</button>
+                <button type="button" class="modal-close-x" onclick="closeEditService()" aria-label="Close">✕</button>
             </div>
 
             <div class="modal-field-wrap">
-                <span class="mf-icon">✏️</span>
                 <input type="text" id="editName" placeholder="Service Name">
             </div>
 
-            <div class="modal-field-wrap select-wrap">
-                <span class="mf-icon">🏷️</span>
+            <div class="modal-field-wrap">
                 <select id="editServiceCategory" class="admin-select modal-select">
-                    <option value="Government Services">🏛️ Government Services</option>
-                    <option value="Education Services">🎓 Education Services</option>
-                    <option value="Printing Services">🖨️ Printing Services</option>
-                    <option value="ID Card Services">🪪 ID Card Services</option>
-                    <option value="Pension & Welfare Services">🏥 Pension & Welfare Services</option>
+                    <option value="Government Services">Government Services</option>
+                    <option value="Education Services">Education Services</option>
+                    <option value="Printing Services">Printing Services</option>
+                    <option value="ID Card Services">ID Card Services</option>
+                    <option value="Pension & Welfare Services">Pension &amp; Welfare Services</option>
                 </select>
             </div>
 
             <div class="modal-field-wrap">
-                <span class="mf-icon">💳</span>
-                <!-- oninput preserved for admin.js calculateEditTotal() -->
-                <input type="number" id="editApplicationCharge" placeholder="Application/Form Charge (₹)"
-                    oninput="calculateEditTotal()">
+                <input type="number" id="editApplicationCharge" placeholder="Application/Form Charge (₹)" oninput="calculateEditTotal()">
+            </div>
+            <div class="modal-field-wrap">
+                <input type="number" id="editServiceCharge" placeholder="Our Service Charge (₹)" oninput="calculateEditTotal()">
+            </div>
+
+            <div class="total-price-display" style="margin-bottom:14px;">
+                <span class="tpd-label">Total Customer Price</span>
+                <span class="tpd-value mono">₹<span id="editTotalPriceDisplay">0</span></span>
             </div>
 
             <div class="modal-field-wrap">
-                <span class="mf-icon">⚙️</span>
-                <input type="number" id="editServiceCharge" placeholder="Our Service Charge (₹)"
-                    oninput="calculateEditTotal()">
-            </div>
-
-            <!-- Total preview — span ID preserved for calculateEditTotal() -->
-            <div class="total-price-display">
-                <span class="tpd-label">Total</span>
-                <span class="tpd-value">₹<span id="editTotalPriceDisplay">0</span></span>
-            </div>
-
-            <div class="modal-field-wrap">
-                <span class="mf-icon">📎</span>
                 <input type="text" id="editDocuments" placeholder="Required docs (comma separated)">
             </div>
 
             <div class="modal-btn-row">
-                <button class="modal-btn-primary" onclick="updateService()">Save Changes</button>
+                <button type="button" class="modal-btn-primary" id="editServiceSaveBtn" onclick="updateService()">Save Changes</button>
+                <button type="button" class="modal-btn-cancel" onclick="closeEditService()">Cancel</button>
             </div>
-
-            <button class="modal-btn-cancel" onclick="closeEditService()">Cancel</button>
-
         </div>
     </div>
 
+    <!-- DELETE CONFIRMATION MODAL (IN-PAGE) -->
+    <div id="confirmDeleteModal" class="admin-modal hidden" onclick="if(event.target===this) closeDeleteModal()">
+        <div class="admin-modal-box confirm-modal-box">
+            <div class="modal-header">
+                <h2 id="confirmDeleteTitle">Delete Service</h2>
+                <button type="button" class="modal-close-x" onclick="closeDeleteModal()" aria-label="Close">✕</button>
+            </div>
 
-    <!-- admin.js — all backend logic unchanged -->
-    <script src="admin.js"></script>
+            <div class="confirm-modal-body">
+                <div class="confirm-modal-icon" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+                </div>
+                <p class="confirm-modal-msg">
+                    Are you sure you want to remove <strong id="deleteServiceTargetName">this service</strong> from the catalog? This action cannot be undone.
+                </p>
+            </div>
 
+            <div class="modal-btn-row">
+                <button type="button" class="modal-btn-cancel" onclick="closeDeleteModal()">Cancel</button>
+                <button type="button" class="modal-btn-danger" id="confirmDeleteBtn" onclick="confirmDeleteService()">Delete Service</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Marriage Card Modal -->
+    <div id="editCardModal" class="admin-modal hidden" onclick="if(event.target===this) closeEditCardModal()">
+        <div class="admin-modal-box">
+            <div class="modal-header">
+                <h2>Edit Marriage Card</h2>
+                <button type="button" class="modal-close-x" onclick="closeEditCardModal()" aria-label="Close">✕</button>
+            </div>
+
+            <div class="modal-field-wrap"><input type="text" id="editCardTitle" placeholder="Card Title"></div>
+            <div class="modal-field-wrap"><input type="text" id="editCardCode" placeholder="Card Code"></div>
+            <div class="modal-field-wrap"><input type="text" id="editCardSize" placeholder="Actual Size (e.g. 9 x 6 in)"></div>
+            <div class="modal-field-wrap"><input type="text" id="editCardFinish" placeholder="Paper & Finish"></div>
+            <div class="modal-field-wrap"><input type="number" id="editCardPrice" placeholder="Price (₹)"></div>
+            <div class="modal-field-wrap">
+                <select id="editCardUnit" class="admin-select modal-select">
+                    <option value="per card">Per Card</option>
+                    <option value="per 50 cards">Per 50 Cards</option>
+                    <option value="per 100 cards">Per 100 Cards</option>
+                </select>
+            </div>
+            <div class="modal-field-wrap"><input type="number" id="editCardMinQty" min="100" placeholder="Min Order Qty (min 100)"></div>
+            <div class="modal-field-wrap"><input type="number" id="editCardStock" placeholder="Available Stock"></div>
+            <div class="modal-field-wrap"><input type="text" id="editCardDesc" placeholder="Description"></div>
+            <div class="modal-upload-wrap">
+                <label class="admin-card-dropzone" for="editCardImagesInput">
+                    <input type="file" id="editCardImagesInput" multiple accept=".jpg,.jpeg,.png,.webp,.avif,image/*" style="display:none" onchange="previewAdminCardPhotos(this.files, 'editCardPhotoPreviewStrip')">
+                    <span>Replace sample photos (optional)</span>
+                </label>
+                <div id="editCardPhotoPreviewStrip" class="admin-card-previews"></div>
+            </div>
+
+            <div class="modal-btn-row">
+                <button type="button" class="modal-btn-primary" id="saveEditCardBtn" onclick="saveEditCard()">Save Card</button>
+                <button type="button" class="modal-btn-cancel" onclick="closeEditCardModal()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="core.js" defer></script>
+    <script src="admin.js" defer></script>
 </body>
 
 </html>

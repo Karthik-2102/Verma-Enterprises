@@ -1,46 +1,45 @@
 # Verma Enterprises
 
-A full-stack web application for a cyber cafe and digital services business. Customers can browse government, education, printing, ID card, and pension and welfare services, upload their documents, place orders, and track them live. Admins manage orders, services, and revenue from a dedicated control panel. The app also includes free online file tools that need no login.
+A full-stack web application for **Verma Enterprises** (Authorised Digital Seva, CSC Centre & Printing Hub in West Champaran, Bihar). Customers can apply online for government, education, printing, ID card, and pension/welfare services, browse and directly order **Shaadi / Marriage Card** samples, track progress live, download 1-page PDF invoices, and use free client-side document/image tools without signing in.
 
-**Live site:** [https://vermaenterprises.vercel.app/index.html](https://vermaenterprises.vercel.app/index.html)
-
-> This is a private project. All rights reserved.
+**Live site:** [https://vermaenterprises.vercel.app/](https://vermaenterprises.vercel.app/)  
+**Support:** +91 95468 53220 · `vermaenterprises220@gmail.com`
 
 ---
 
 ## Features
 
-### Customer side
-- **Landing page:** services are visible before login, with Home, About, Services, Tools, and Contact navigation
-- **Service catalog:** category filters (Government, Education, Printing, ID Card, Pension & Welfare), service search, and prices shown on each card
-- **Authentication:** login and sign-up from a navbar modal
-- **Order placement:** multi-file document upload with drag-and-drop and previews
-- **Live order tracking:** status updates via polling
-- **WhatsApp support button:** one-click contact from every page
-- **Auto-logout** after a period of inactivity
+### Customer Portal (`frontend/index.html`)
+- **Responsive Dark-First Design:** Dark default with light theme toggle (`ve-theme`) across mobile, tablet, and desktop.
+- **Service Catalog:** Category tabs (Government, Education, Printing, ID Card, Pension & Welfare), synchronized navbar + catalog search with autocomplete, and hover quick previews.
+- **Document Uploads & Order Tracking:** Up to 25 supporting documents uploaded to Cloudinary per service application, tracked live (`Order Placed -> Documents Verified -> Processing -> Ready for Delivery -> Completed`), with one-click completed document downloads and branded single-page clickable PDF invoices.
+- **Shaadi & Marriage Card Showcase:** Smooth continuous horizontal slider showing all wedding card designs in uniform studio frames. Clicking any card opens its full uncropped image gallery, actual print size, paper finish, live stock count, quantity price calculator (100 card minimum), and direct ordering (`Order Placed -> Design Proof -> Printing -> Ready for Delivery -> Completed`).
+- **Session Safety:** 30-minute idle timer with a 30-second **Continue Session / Logout** countdown modal, automatic tab-close logout via `sessionStorage`, browser refresh preservation on the active view, and logout when backing completely out to Home.
 
-### Admin control panel
-- **Dashboard:** live stat cards for total, pending, completed, and rejected orders
-- **Orders:** search orders by name, service, or status, update the timeline stage of each order, and reject an order with a reason shown to the customer
-- **Services:** add services with a name, category, application/form charge, service charge, an auto-calculated total price, and a list of required documents. Search, filter by category, and sort the service list
-- **Revenue** overview
-- **Activity logs**
-- **Profile** and **Logout**
+### Free Browser Tools (`frontend/tools.js` — No Login Required)
+All conversions and compressions run locally in the browser for privacy:
+- **Image Resizer:** Custom width/height, aspect lock, crop/fit, JPG/PNG/WEBP/HEIC support.
+- **Image Compressor:** Target file-size input (KB/MB) with adaptive quality preservation.
+- **Format Converter:** Images (JPG, PNG, WEBP), Word (`.docx` <-> PDF/HTML/TXT), Excel/CSV (`.xls`/`.xlsx` <-> CSV/PDF/JSON), Markdown/HTML -> PDF/TXT, Images -> PDF.
+- **PDF Compressor:** Adaptive compression presets and target KB/MB size control.
+- **PDF Merger & PDF Splitter:** Reorder multiple PDFs cleanly into one file or extract page ranges / split every page.
+- **PDF Unlocker & Watermark Tool:** Unlock restricted/password PDFs cleanly or stamp diagonal watermarks.
+- **PDF Page Organizer:** Rotate individual/all pages (90°/180°) and remove unwanted pages.
 
-### Account security
-- JWT-based authentication
-- Passwords hashed with bcrypt
-- Name-verified password reset flow
-- Change-password route
-- Secrets kept in environment variables
+### Admin Control Console (`frontend/admin.html`)
+- **Owner 2-Step Login Verification:** Requires valid credentials plus a **7-digit, single-use OTP** (valid 2 minutes) sent via branded logo email.
+- **Dashboard & Orders:** Live counts (`Total`, `Pending`, `Completed`, `Rejected`), debounced order search, up to **25 final work files** uploaded per order, separate 5-stage timelines for Digital Services vs Shaadi Cards, rejection reason recording (with automatic stock restoration for rejected card orders), and background-queued CSV order exports.
+- **Shaadi Cards Manager:** Upload up to 6 Cloudinary sample photos per card, set any custom dimensions (`actualSize`), paper finish, pricing (`per card`, `per 50 cards`, `per 100 cards`), default `1500` stock, `100` minimum order quantity, inline quick stock/price edits, full card edit modal, and confirmation-gated deletion.
+- **Services & Revenue:** Add/edit/delete services with automatic fee totals, daily/weekly/monthly/all-time Chart.js revenue analytics, and Admin Profile 7-digit OTP password updates.
 
-### Online Tools (free, no login)
-Run in the browser, with libraries loaded from a CDN:
-- **Image Resizer** with crop and live dimension preview (JPG, PNG, WEBP, HEIC)
-- **Image Compressor**
-- **File Converter**
-- **PDF Image Compressor** with quality presets and target-size control
-- **BG Remover:** redirects to external tools
+---
+
+## Security & Privacy Architecture
+- **Role & Ownership Enforcement:** `adminMiddleware` re-verifies user existence, `admin` role, and optional `ADMIN_EMAIL` allowlist in MongoDB on every admin route; invoice downloads strictly enforce order ownership (`req.user.id === order.user` or `admin`).
+- **Brute-Force Protection:** **5 failed login or admin OTP attempts** lock the account for **30 minutes** (`423 Locked`).
+- **Cryptographic Single-Use OTPs:** All OTP flows generate **7-digit** codes via `crypto.randomInt`, expire strictly at **2 minutes** (`120s`), and atomically mark/delete codes on first consumption.
+- **HTTP Hardening:** `x-powered-by` disabled, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and strict origin CORS allowlist in `backend/server.js`.
+- **Clean Secret Storage:** All database, email, JWT, and Cloudinary credentials remain strictly in `.env` (never committed to Git).
 
 ---
 
@@ -48,17 +47,15 @@ Run in the browser, with libraries loaded from a CDN:
 
 | Layer | Technology |
 |---|---|
-| Frontend | HTML, CSS, vanilla JavaScript (no frameworks) |
-| Backend | Node.js, Express |
+| Frontend | HTML5, CSS3, vanilla JavaScript |
+| Backend | Node.js, Express 5, compression |
 | Database | MongoDB (Mongoose) |
-| File storage | Cloudinary |
-| Auth | JWT, bcrypt |
-| File uploads | Multer |
-| Email | Nodemailer (Gmail SMTP), Resend |
-| Client-side tools | jsPDF, pdf.js, heic2any |
-| API testing | Postman |
-| Frontend hosting | Vercel |
-| Backend hosting | Render |
+| Cloud Storage | Cloudinary (`multer-storage-cloudinary`, auto WebP/AVIF) |
+| Auth & Security | JWT, bcrypt (12 rounds), crypto 7-digit OTP |
+| Email | Resend API (`vermaenterprises.vercel.app/logo.png` branded HTML emails) |
+| Server PDFs | PDFKit (1-page invoices with clickable phone/WhatsApp/email links) |
+| Client Tools | jsPDF, PDF.js, pdf-lib, SheetJS, Mammoth, JSZip, heic2any, Chart.js |
+| Hosting | Vercel (frontend) & Render (backend) |
 
 ---
 
@@ -66,32 +63,51 @@ Run in the browser, with libraries loaded from a CDN:
 
 ```
 Verma-Enterprises/
-├── .github/             # GitHub configuration
-├── .postman/            # Postman workspace config
-├── .vscode/             # Editor settings
 ├── backend/
-│   ├── config/          # App, database and Cloudinary configuration
-│   ├── controllers/     # Route handler logic
-│   ├── middleware/      # Auth, upload and other middleware
-│   ├── models/          # Mongoose models
-│   ├── routes/          # Express routes
-│   ├── uploads/         # Temporary upload folder
-│   ├── utils/           # Helper functions
-│   ├── .env             # Environment variables (not committed)
+│   ├── assets/                 # Server logo assets for PDF invoices
+│   ├── config/
+│   │   └── cloudinary.js       # Cloudinary credentials setup
+│   ├── controllers/
+│   │   └── orderController.js  # Service & card order creation, stock & invoice handlers
+│   ├── middleware/
+│   │   ├── adminMiddleware.js  # Verified DB admin & allowlist guard
+│   │   ├── authMiddleware.js   # Verified JWT user lookup guard
+│   │   └── uploadMiddleware.js # CloudinaryStorage multi-file upload handler
+│   ├── models/
+│   │   ├── Job.js              # Background job tracking (TTL 24h)
+│   │   ├── MarriageCard.js     # Wedding card catalog & inventory schema
+│   │   ├── Order.js            # Digital service & card orders + split timelines
+│   │   ├── Otp.js              # 2-minute TTL OTP schema
+│   │   ├── Service.js          # Digital service pricing & documents schema
+│   │   └── User.js             # User/Admin schema + lockout tracking
+│   ├── routes/
+│   │   ├── authRoutes.js       # Register, login, owner 2FA OTP, resets
+│   │   ├── cardRoutes.js       # Shaadi cards public catalog & admin CRUD
+│   │   ├── jobRoutes.js        # Background job status & artifact downloads
+│   │   ├── ordersRoutes.js     # Service/card ordering, timelines & invoices
+│   │   ├── otpRoutes.js        # 7-digit single-use OTP endpoints
+│   │   └── serviceRoutes.js    # Public catalog & admin service CRUD
+│   ├── utils/
+│   │   ├── emailTemplates.js   # Branded logo HTML OTP email builder
+│   │   ├── invoiceGenerator.js # 1-page PDFKit invoice generator
+│   │   ├── jobQueue.js         # Lightweight in-memory/MongoDB async queue
+│   │   ├── registerQueueHandlers.js # Email, PDF invoice & CSV export jobs
+│   │   └── securityHelpers.js  # 5-attempt/30-min lockouts & 7-digit OTP helpers
+│   ├── .env                    # Environment variables (not committed)
 │   ├── package.json
-│   └── server.js        # Backend entry point
+│   └── server.js               # Express app entry point
 ├── frontend/
-│   ├── admin.html       # Admin panel page
-│   ├── admin.js         # Admin panel logic
-│   ├── adminstyle.css   # Admin panel styles
-│   ├── index.html       # Main customer page
-│   ├── script.js        # Main frontend logic
-│   ├── style.css        # Main styles
-│   ├── tools.js         # Online Tools logic
-│   ├── background.jpg
-│   └── logo.png
-├── postman/             # Postman API collections
-├── uploads/
+│   ├── admin.html              # Admin Control Panel
+│   ├── admin.js                # Admin orders, cards, services & charts controller
+│   ├── adminstyle.css          # Admin responsive stylesheet
+│   ├── core.js                 # Shared fetch dedup, idle timeout guard & animations
+│   ├── index.html              # Customer landing page, tools, cards & dashboard
+│   ├── script.js               # Customer portal, card slider & ordering logic
+│   ├── style.css               # Customer responsive stylesheet
+│   ├── tools.js                # Client-side PDF & image utilities
+│   ├── robots.txt              # Search crawler directives
+│   ├── sitemap.xml             # SEO sitemap
+│   └── logo.png / .webp / .avif
 ├── .gitignore
 ├── package.json
 └── README.md
@@ -99,72 +115,50 @@ Verma-Enterprises/
 
 ---
 
-## Getting Started
+## Local Setup & Run
 
-### Prerequisites
-- Node.js (v18 or later recommended)
-- A MongoDB database (for example MongoDB Atlas)
-- A Cloudinary account
-- A Gmail account with an App Password (for SMTP) and/or a Resend API key
-
-### Installation
-
+### 1. Install Dependencies
 ```bash
-git clone https://github.com/karthik-2102/Verma-Enterprises.git
+git clone https://github.com/Karthik-2102/Verma-Enterprises.git
 cd Verma-Enterprises
 npm install
 cd backend
 npm install
 ```
 
-### Environment variables
-
-Create a `.env` file inside the `backend/` folder:
-
+### 2. Configure Environment Variables (`backend/.env`)
 ```dotenv
 MONGO_URI=your_mongodb_connection_string
-JWT_SECRET=your_long_random_secret
+JWT_SECRET=your_long_random_jwt_secret
 
+RESEND_API_KEY=your_resend_api_key
 EMAIL_USER=your_gmail_address
 EMAIL_PASS=your_gmail_app_password
-RESEND_API_KEY=your_resend_api_key
 
 CLOUD_NAME=your_cloudinary_cloud_name
 CLOUD_API_KEY=your_cloudinary_api_key
 CLOUD_API_SECRET=your_cloudinary_api_secret
+
+# Optional security / branding overrides
+ADMIN_EMAIL=vermaenterprises220@gmail.com
+SHOP_LOGO_URL=https://vermaenterprises.vercel.app/logo.png
+CORS_ORIGINS=https://vermaenterprises.vercel.app
 ```
 
-> Never commit `.env` to Git or share these values publicly.
-
-### Run
-
+### 3. Start Backend & Open Frontend
 ```bash
 cd backend
-node server.js
+npm start
 ```
-
-Then open the frontend (`frontend/index.html`) in your browser, or serve it with a local static server.
+Serve `frontend/index.html` locally via VS Code Live Server (`127.0.0.1:5500`) or any static server; `VECore.detectBackendOrigin()` automatically detects `http://127.0.0.1:5000` in local development and uses Render in production.
 
 ---
 
 ## Deployment
-
-| Part | Platform |
-|---|---|
-| Frontend | Vercel |
-| Backend | Render |
-
-Set the same environment variables in the Render dashboard for the backend. Make sure the frontend's API base URL points to your Render backend.
-
----
-
-## Author
-
-**Karthik**, Verma Enterprises
-GitHub: [@karthik-2102](https://github.com/karthik-2102)
+- **Backend (`backend/`) -> Render:** Build Command `npm install`, Start Command `npm start`, Root Directory `backend`, with all `backend/.env` keys added in Render Environment Variables.
+- **Frontend (`frontend/`) -> Vercel:** Root Directory `frontend`. Vercel & Render auto-deploy automatically on pushing to `main`.
 
 ---
 
 ## License
-
-This project is private and proprietary. Unauthorized copying, distribution, or use is not permitted.
+Private and proprietary project for Verma Enterprises. Unauthorized copying or redistribution is not permitted.

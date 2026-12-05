@@ -1,200 +1,84 @@
 const express = require("express");
-
 const router = express.Router();
+const User = require("../models/User");
+const jobQueue = require("../utils/jobQueue");
+const { buildOtpEmailHtml } = require("../utils/emailTemplates");
+const {
+    normalizeIdentifier,
+    createSingleUseOtp,
+    consumeSingleUseOtp
+} = require("../utils/securityHelpers");
 
-const { Resend } = require("resend");
-
-const Otp = require("../models/Otp");
-
-/* Email Service Configuration */
-
-const resend = new Resend(
-    process.env.RESEND_API_KEY
-);
-
-/* Send OTP */
-
+/* Send single-use 7-digit OTP (2-minute validity) */
 router.post("/send-otp", async (req, res) => {
-
     try {
+        const identifier = normalizeIdentifier(req.body?.identifier);
+        const purpose = String(req.body?.purpose || "general").trim() || "general";
 
-        const { identifier } = req.body;
-
-        if (!identifier) {
-
+        if (!identifier || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)) {
             return res.status(400).json({
-
-                message:
-                "Enter email"
-
-            });
-
-        }
-
-        const otp =
-        Math.floor(
-            100000 +
-            Math.random() * 900000
-        ).toString();
-
-        await Otp.create({
-
-            identifier,
-
-            otp
-
-        });
-
-        await resend.emails.send({
-
-            from:
-            "Verma Enterprises <onboarding@resend.dev>",
-
-            to:
-            identifier,
-
-            subject:
-            "Your OTP - Verma Enterprises",
-
-            html: `
-
-                <div style="
-                    font-family: Arial, sans-serif;
-                    padding: 30px;
-                    background: #f8f8f8;
-                    border-radius: 12px;
-                    max-width: 500px;
-                    margin: auto;
-                    border: 1px solid #e5e5e5;
-                ">
-
-                    <h2 style="
-                        color: #D0060D;
-                        margin-bottom: 20px;
-                    ">
-                        Verma Enterprises
-                    </h2>
-
-                    <p style="
-                        color: #333;
-                        font-size: 16px;
-                        margin-bottom: 10px;
-                    ">
-                        Your verification code:
-                    </p>
-
-                    <h1 style="
-                        font-size: 32px;
-                        letter-spacing: 4px;
-                        color: #111;
-                        margin: 15px 0;
-                    ">
-                        ${otp}
-                    </h1>
-
-                    <p style="
-                        color: #666;
-                        font-size: 14px;
-                    ">
-                        Valid for 5 minutes.
-                    </p>
-
-                </div>
-
-            `
-
-        });
-
-        res.json({
-
-            success: true,
-
-            message:
-            "OTP sent successfully"
-
-        });
-
-    } catch (err) {
-
-        console.log(
-            "OTP SEND ERROR:",
-            err
-        );
-
-        res.status(500).json({
-
-            success: false,
-
-            message:
-            "Server error"
-
-        });
-
-    }
-
-});
-
-/* Verify OTP */
-
-router.post("/verify-otp", async (req, res) => {
-
-    try {
-
-        const {
-            identifier,
-            otp
-        } = req.body;
-
-        const data =
-        await Otp.findOne({
-
-            identifier,
-
-            otp
-
-        });
-
-        if (!data) {
-
-            return res.status(400).json({
-
                 success: false,
-
-                message:
-                "Invalid OTP"
-
+                message: "Enter a valid email address"
             });
+        }
 
+        const user = await User.findOne({ identifier }).select("name").lean();
+        const { otp, expiresInSeconds } = await createSingleUseOtp(identifier, purpose);
+        const html = buildOtpEmailHtml({
+            purpose,
+            otp,
+            recipientName: user?.name || ""
+        });
+
+        const job = await jobQueue.enqueue("send-email", {
+            to: identifier,
+            subject: "7-Digit Verification Code - Verma Enterprises",
+            html
+        });
+
+        res.json({
+            success: true,
+            queued: true,
+            jobId: job.jobId,
+            expiresInSeconds,
+            message: "7-digit verification OTP sent (valid for 2 minutes, one-use only)"
+        });
+    } catch (err) {
+        console.error("OTP SEND ERROR:", err?.message || err);
+        res.status(500).json({
+            success: false,
+            message: "Server error"
+        });
+    }
+});
+
+/* Verify & consume single-use 7-digit OTP */
+router.post("/verify-otp", async (req, res) => {
+    try {
+        const identifier = normalizeIdentifier(req.body?.identifier);
+        const otp = String(req.body?.otp || "").trim();
+        const purpose = req.body?.purpose ? String(req.body.purpose).trim() : null;
+
+        const consumed = await consumeSingleUseOtp(identifier, otp, purpose);
+
+        if (!consumed) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid, expired, or already used 7-digit OTP"
+            });
         }
 
         res.json({
-
             success: true,
-
-            message:
-            "OTP verified"
-
+            message: "OTP verified"
         });
-
     } catch (err) {
-
-        console.log(
-            "OTP VERIFY ERROR:",
-            err
-        );
-
+        console.error("OTP VERIFY ERROR:", err?.message || err);
         res.status(500).json({
-
             success: false,
-
-            message:
-            "Server error"
-
+            message: "Server error"
         });
-
     }
-
 });
 
-module.exports =
-router;
+module.exports = router;

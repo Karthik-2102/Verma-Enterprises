@@ -1,1152 +1,1267 @@
-const API = "https://verma-enterprises.onrender.com/api";
-const BACKEND = "https://verma-enterprises.onrender.com";
+/* Verma Enterprises — Admin Console Controller (admin.js) - Layout-matched Skeleton Loading Screens - Deduplicated API requests & double-submit action locks via VECore - Debounced Search on Orders (local instant filter), Services, & Activity Logs - Background Job Queue CSV Export + WebP/AVIF asset resolution - Responsive Mobile Drawer Navigation */
 
-/* Resolve file URL — handles both Cloudinary (full https) and legacy local paths */
-function resolveFileURL(path) {
-    if (!path) return "";
-    return path.startsWith("http") ? path : `${BACKEND}/${path}`;
-}
+"use strict";
 
-const SERVICE_CATEGORIES = [
-    "Government Services",
-    "Education Services",
-    "Printing Services",
-    "ID Card Services",
-    "Pension & Welfare Services"
-];
+let BACKEND = "https://verma-enterprises.onrender.com";
+let API     = `${BACKEND}/api`;
 
 const TIMELINE_STAGES = [
-    "Order Placed",
-    "Documents Verified",
-    "Processing",
-    "Ready for Delivery",
-    "Completed"
+  "Order Placed",
+  "Documents Verified",
+  "Processing",
+  "Ready for Delivery",
+  "Completed"
 ];
 
-/* =============================================
-   INIT
-   ============================================= */
-document.addEventListener("DOMContentLoaded", initAdmin);
+const CARD_TIMELINE_STAGES = [
+  "Order Placed",
+  "Design Proof",
+  "Printing",
+  "Ready for Delivery",
+  "Completed"
+];
 
-/* ── PAGE LOADER UTILITIES ───────────────────
-   ------------------------------------------ */
-function setLoaderProgress(pct, msg) {
-    const bar = document.getElementById("adminLoaderBar");
-    const txt = document.getElementById("adminLoaderMsg");
-    if (bar) bar.style.width = pct + "%";
-    if (txt && msg) txt.textContent = msg;
+const Core = () => window.VECore;
+
+Core()?.applySavedTheme("ve-admin-theme");
+
+let lastChartMetrics = { today: 0, week: 0, month: 0, total: 0 };
+
+function toggleAdminTheme() {
+  Core()?.toggleTheme("ve-admin-theme");
+  drawCharts(lastChartMetrics.today, lastChartMetrics.week, lastChartMetrics.month, lastChartMetrics.total);
 }
 
-function hideAdminLoader() {
-    const loader = document.getElementById("adminPageLoader");
-    if (loader) {
-        loader.classList.add("fade-out");
-        /* Remove from DOM after transition so it can't block interaction */
-        setTimeout(() => { if (loader.parentNode) loader.parentNode.removeChild(loader); }, 650);
-    }
+function resolveFileURL(path) {
+  if (!path) return "";
+  const full = path.startsWith("http") ? path : `${BACKEND}/${path}`;
+  return Core() ? Core().optimizeImageUrl(full, 1200) : full;
 }
 
-/* ── NAV ACTIVE STATE ─────────────────────────
-   ------------------------------------------ */
-function setActiveNav(el) {
-    document.querySelectorAll(".admin-menu a").forEach(a => a.classList.remove("active"));
-    if (el) el.classList.add("active");
+function escHtml(str) {
+  return String(str ?? "").replace(/[&<>"']/g, m => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+  }[m]));
 }
 
-/* ── PENDING BADGE ────────────────────────────
-   ------------------------------------------ */
-function updatePendingNavBadge(count) {
-    const badge = document.getElementById("pendingNavBadge");
-    if (!badge) return;
-    if (count > 0) {
-        badge.textContent = count;
-        badge.classList.remove("hidden");
-    } else {
-        badge.classList.add("hidden");
-    }
-}
+/* AUTH HELPERS */
+function getToken()    { return sessionStorage.getItem("token"); }
+function authHeaders() { return { Authorization: getToken() }; }
+function jsonHeaders() { return { "Content-Type": "application/json", Authorization: getToken() }; }
 
-/* ── MAIN INIT ────────────────────────────────
-   ------------------------------------------ */
-async function initAdmin() {
-
-    /* Step 0 — authenticate */
-    setLoaderProgress(10, "Authenticating session...");
-
-    const token = sessionStorage.getItem("token");
-
-    if (!token) {
-        location.href = "index.html";
-        return;
-    }
-
-    const user = decodeToken(token);
-
-    console.log("Admin session:", user);
-
-    if (!user || String(user.role).toLowerCase() !== "admin") {
-        location.href = "index.html";
-        return;
-    }
-
-    /* Step 1 — load services */
-    setLoaderProgress(30, "Loading services...");
-    await loadServices();
-
-    /* Step 2 — load orders */
-    setLoaderProgress(60, "Loading orders...");
-    await loadOrders();
-
-    /* Step 3 — load activity logs */
-    setLoaderProgress(80, "Loading activity logs...");
-    await loadActivityLogs();
-
-    /* Step 4 — wire up UI helpers */
-    setLoaderProgress(95, "Setting up interface...");
-    setupPriceCalculator();
-    setupServiceSearch();
-
-    /* Step 5 — all done, reveal admin panel */
-    setLoaderProgress(100, "Ready!");
-    setTimeout(hideAdminLoader, 320);
-
-}
-
-/* =============================================
-   PRICE CALCULATOR
-   ============================================= */
-function setupPriceCalculator() {
-    const appCharge  = document.getElementById("applicationCharge");
-    const servCharge = document.getElementById("serviceCharge");
-    const total      = document.getElementById("totalPriceDisplay");
-
-    if (appCharge && servCharge && total) {
-        const calc = () => {
-            const app  = parseFloat(appCharge.value) || 0;
-            const serv = parseFloat(servCharge.value) || 0;
-            total.textContent = app + serv;
-        };
-        appCharge.addEventListener("input", calc);
-        servCharge.addEventListener("input", calc);
-    }
-}
-
-function calculateEditTotal() {
-    const app  = parseFloat(document.getElementById("editApplicationCharge").value) || 0;
-    const serv = parseFloat(document.getElementById("editServiceCharge").value) || 0;
-    document.getElementById("editTotalPriceDisplay").textContent = app + serv;
-}
-
-/* =============================================
-   UTILITIES
-   ============================================= */
-function getToken() {
-
-    return sessionStorage.getItem(
-        "token"
-    );
-
-}
-
-function decodeToken(token){
-
-    try{
-
-        if(!token) return null;
-
-        const payload =
-        token.split(".")[1];
-
-        if(!payload) return null;
-
-        return JSON.parse(
-            atob(payload)
-        );
-
-    }
-
-    catch(error){
-
-        console.error(
-            "Token decode error:",
-            error
-        );
-
-        return null;
-
-    }
-
-}
-
-function authHeaders() {
-    return { Authorization: getToken() };
-}
-
-function jsonHeaders() {
-    return {
-        "Content-Type": "application/json",
-        Authorization: getToken()
-    };
+function decodeToken(token) {
+  try { return token ? JSON.parse(atob(token.split(".")[1])) : null; }
+  catch { return null; }
 }
 
 function setText(id, value) {
-    const el = document.getElementById(id);
-    if (el) el.innerText = value;
+  const el = document.getElementById(id);
+  if (el) el.innerText = value;
 }
 
-/* =============================================
-   LOGOUT
-   ============================================= */
-function logout() {
-    sessionStorage.removeItem("token");
-    location.href = "index.html";
+let adminSessionGuard = null;
+
+function logout(replaceNav = false) {
+  adminSessionGuard?.stop();
+  sessionStorage.removeItem("token");
+  sessionStorage.removeItem("ve_admin_hash");
+  if (replaceNav) location.replace("index.html");
+  else location.href = "index.html";
 }
 
-/* =============================================
-   SERVICE SEARCH & FILTER STATE
-   ============================================= */
-let serviceFilter = {
-    search: "",
-    category: "all",
-    sort: "default"
-};
+// Sidebar mobile drawer
+function toggleAdminDrawer(forceOpen) {
+  const sidebar  = document.getElementById("adminSidebar");
+  const backdrop = document.getElementById("adminSidebarBackdrop");
+  if (!sidebar) return;
+  const open = typeof forceOpen === "boolean" ? forceOpen : !sidebar.classList.contains("open");
+  sidebar.classList.toggle("open", open);
+  backdrop?.classList.toggle("hidden", !open);
+}
 
+function navigateToAdminHash(hash, fromPopState = false) {
+  const cleanHash = hash || "#dashboard";
+  const navLink = document.querySelector(`.admin-menu a[href="${cleanHash}"]`);
+  document.querySelectorAll(".admin-menu a").forEach(a => a.classList.remove("active"));
+  if (navLink) navLink.classList.add("active");
+  sessionStorage.setItem("ve_admin_hash", cleanHash);
+  if (!fromPopState && history.state?.hash !== cleanHash) {
+    history.pushState({ veAdminActive: true, hash: cleanHash }, "", window.location.pathname + cleanHash);
+  }
+  const target = document.getElementById(cleanHash.replace(/^#/, ""));
+  if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function setActiveNav(el, ev, fromPopState = false) {
+  if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
+  const hash = el?.getAttribute?.("href") || "#dashboard";
+  document.querySelectorAll(".admin-menu a").forEach(a => a.classList.remove("active"));
+  if (el) el.classList.add("active");
+  sessionStorage.setItem("ve_admin_hash", hash);
+  if (!fromPopState && history.state?.hash !== hash) {
+    history.pushState({ veAdminActive: true, hash }, "", window.location.pathname + hash);
+  }
+  const target = document.getElementById(hash.replace(/^#/, ""));
+  if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function updatePendingNavBadge(count) {
+  const badge = document.getElementById("pendingNavBadge");
+  if (!badge) return;
+  badge.textContent = count;
+  badge.classList.toggle("hidden", count <= 0);
+}
+
+/* SKELETON LOADERS */
+function renderAdminSkeletons(containerId, count = 4) {
+  const box = document.getElementById(containerId);
+  if (!box) return;
+  box.innerHTML = Array.from({ length: count }, () => `
+    <div class="skel-card">
+      <div class="skel skel-line-lg"></div>
+      <div class="skel skel-line-md"></div>
+      <div class="skel skel-line-sm"></div>
+    </div>`).join("");
+}
+
+/* INIT */
+document.addEventListener("DOMContentLoaded", initAdmin);
+
+async function initAdmin() {
+  Core()?.applySavedTheme("ve-admin-theme");
+
+  const token = getToken();
+  if (!token) { location.href = "index.html"; return; }
+
+  const user = decodeToken(token);
+  if (!user || String(user.role).toLowerCase() !== "admin") {
+    location.replace("index.html");
+    return;
+  }
+
+  // History guard: refresh stays on current admin section; full back to entry logs out cleanly
+  const initialHash = sessionStorage.getItem("ve_admin_hash") || location.hash || "#dashboard";
+  if (!history.state || (!history.state.veAdminActive && history.state.veAdminGuard !== "logout_home")) {
+    history.replaceState({ veAdminGuard: "logout_home" }, "", window.location.pathname);
+    history.pushState({ veAdminActive: true, hash: initialHash }, "", window.location.pathname + initialHash);
+  }
+  window.addEventListener("popstate", event => {
+    if (!getToken()) { location.replace("index.html"); return; }
+    if (event.state && event.state.veAdminActive) {
+      navigateToAdminHash(event.state.hash || "#dashboard", true);
+      return;
+    }
+    if (event.state && event.state.veAdminGuard === "logout_home") {
+      logout(true);
+      return;
+    }
+    // Keep session intact if browser fired popstate for an anchor hash without guard state
+    if (location.hash && location.hash !== "#") {
+      history.replaceState({ veAdminActive: true, hash: location.hash }, "", window.location.pathname + location.hash);
+      navigateToAdminHash(location.hash, true);
+      return;
+    }
+    logout(true);
+  });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted && !getToken()) location.replace("index.html");
+  });
+
+  if (Core()?.createSessionGuard) {
+    adminSessionGuard = Core().createSessionGuard({
+      isAuthenticated: () => Boolean(getToken()),
+      timeoutMs: 30 * 60 * 1000,
+      warnSeconds: 30,
+      onLogout: () => logout(true)
+    });
+    adminSessionGuard.start();
+  }
+
+  if (initialHash && initialHash !== "#dashboard") {
+    setTimeout(() => navigateToAdminHash(initialHash, true), 120);
+  }
+
+  setupPriceCalculator();
+  setupSearchBindings();
+
+  /* Show skeletons immediately, resolve local backend (:5000) vs Render */
+  renderAdminSkeletons("orders", 4);
+  renderAdminSkeletons("list", 4);
+  renderAdminSkeletons("adminCardsList", 3);
+
+  if (Core()?.detectBackendOrigin) {
+    const origin = await Core().detectBackendOrigin();
+    if (origin) { BACKEND = origin; API = `${origin}/api`; }
+  }
+
+  /* Trigger after-login unlock animation when arriving from login */
+  try {
+    const rawAnim = sessionStorage.getItem("ve_post_login_anim");
+    if (rawAnim) {
+      sessionStorage.removeItem("ve_post_login_anim");
+      const info = JSON.parse(rawAnim);
+      if (info && (!info.ts || Date.now() - info.ts < 30000)) {
+        document.querySelectorAll(".admin-topbar, .admin-stats, .admin-section").forEach((el, idx) => {
+          el.classList.remove("admin-login-reveal");
+          void el.offsetWidth;
+          el.style.animationDelay = `${Math.min(idx, 5) * 65}ms`;
+          el.classList.add("admin-login-reveal");
+        });
+        Core()?.playLoginSuccessAnimation({ role: "admin", name: info.name || user.name || "Administrator" });
+      }
+    }
+  } catch {}
+
+  await Promise.all([
+    loadServices(),
+    loadOrders(true),
+    loadAdminCards()
+  ]);
+}
+
+/* PRICE CALCULATOR */
+function setupPriceCalculator() {
+  const appCharge  = document.getElementById("applicationCharge");
+  const servCharge = document.getElementById("serviceCharge");
+  const total      = document.getElementById("totalPriceDisplay");
+  if (!appCharge || !servCharge || !total) return;
+  const calc = () => {
+    total.textContent = (parseFloat(appCharge.value) || 0) + (parseFloat(servCharge.value) || 0);
+  };
+  appCharge.addEventListener("input", calc);
+  servCharge.addEventListener("input", calc);
+}
+
+function calculateEditTotal() {
+  const app  = parseFloat(document.getElementById("editApplicationCharge")?.value) || 0;
+  const serv = parseFloat(document.getElementById("editServiceCharge")?.value) || 0;
+  const el   = document.getElementById("editTotalPriceDisplay");
+  if (el) el.textContent = app + serv;
+}
+
+/* DEBOUNCED SEARCH BINDINGS */
 let allServices = [];
+let allOrders   = [];
+let serviceFilter = { search: "", category: "all", sort: "default" };
 
-function setupServiceSearch() {
-    const searchEl = document.getElementById("serviceSearchInput");
-    const catEl    = document.getElementById("serviceCategoryFilter");
-    const sortEl   = document.getElementById("serviceSortFilter");
+function setupSearchBindings() {
+  const orderSearchEl = document.getElementById("searchBox");
+  if (orderSearchEl) {
+    const filterOrdersDebounced = Core()
+      ? Core().debounce(() => applyOrderFilter(), 220)
+      : () => applyOrderFilter();
+    orderSearchEl.addEventListener("input", filterOrdersDebounced);
+  }
 
-    if (searchEl) {
-        searchEl.addEventListener("input", (e) => {
-            serviceFilter.search = e.target.value.toLowerCase();
-            renderFilteredServices();
-        });
-    }
+  const svcSearchEl = document.getElementById("serviceSearchInput");
+  if (svcSearchEl) {
+    const filterSvcDebounced = Core()
+      ? Core().debounce(val => {
+          serviceFilter.search = val.toLowerCase();
+          renderFilteredServices();
+        }, 220)
+      : val => { serviceFilter.search = val.toLowerCase(); renderFilteredServices(); };
+    svcSearchEl.addEventListener("input", e => filterSvcDebounced(e.target.value));
+  }
 
-    if (catEl) {
-        catEl.addEventListener("change", (e) => {
-            serviceFilter.category = e.target.value;
-            renderFilteredServices();
-        });
-    }
+  document.getElementById("serviceCategoryFilter")?.addEventListener("change", e => {
+    serviceFilter.category = e.target.value;
+    renderFilteredServices();
+  });
 
-    if (sortEl) {
-        sortEl.addEventListener("change", (e) => {
-            serviceFilter.sort = e.target.value;
-            renderFilteredServices();
-        });
-    }
+  document.getElementById("serviceSortFilter")?.addEventListener("change", e => {
+    serviceFilter.sort = e.target.value;
+    renderFilteredServices();
+  });
+}
+
+/* SERVICES CRUD */
+async function loadServices() {
+  try {
+    const data = Core()
+      ? await Core().fetchDeduped(`${API}/services`, { ttlMs: 15000 })
+      : await fetch(`${API}/services`).then(r => r.json());
+    allServices = Array.isArray(data) ? data : [];
+    renderFilteredServices();
+  } catch (err) {
+    console.error("Failed to load services:", err);
+  }
 }
 
 function renderFilteredServices() {
-    let filtered = [...allServices];
+  let filtered = [...allServices];
+  if (serviceFilter.search) {
+    filtered = filtered.filter(s =>
+      s.name.toLowerCase().includes(serviceFilter.search) ||
+      (s.category || "").toLowerCase().includes(serviceFilter.search)
+    );
+  }
+  if (serviceFilter.category !== "all") {
+    filtered = filtered.filter(s => (s.category || "Government Services") === serviceFilter.category);
+  }
+  if (serviceFilter.sort === "price-asc") filtered.sort((a, b) => (a.finalPrice || 0) - (b.finalPrice || 0));
+  else if (serviceFilter.sort === "price-desc") filtered.sort((a, b) => (b.finalPrice || 0) - (a.finalPrice || 0));
+  else if (serviceFilter.sort === "name") filtered.sort((a, b) => a.name.localeCompare(b.name));
 
-    if (serviceFilter.search) {
-        filtered = filtered.filter(s =>
-            s.name.toLowerCase().includes(serviceFilter.search) ||
-            (s.category || "").toLowerCase().includes(serviceFilter.search)
-        );
-    }
-
-    if (serviceFilter.category !== "all") {
-        filtered = filtered.filter(s =>
-            (s.category || "Government Services") === serviceFilter.category
-        );
-    }
-
-    if (serviceFilter.sort === "price-asc") {
-        filtered.sort((a, b) => (a.finalPrice || 0) - (b.finalPrice || 0));
-    } else if (serviceFilter.sort === "price-desc") {
-        filtered.sort((a, b) => (b.finalPrice || 0) - (a.finalPrice || 0));
-    } else if (serviceFilter.sort === "name") {
-        filtered.sort((a, b) => a.name.localeCompare(b.name));
-    }
-
-    renderServiceList(filtered);
-}
-
-/* =============================================
-   SERVICES — LOAD & RENDER
-   ============================================= */
-async function loadServices() {
-    try {
-        const res = await fetch(`${API}/services`);
-        allServices = await res.json();
-        renderFilteredServices();
-    } catch (err) {
-        console.error("Failed to load services:", err);
-    }
-}
-
-function getCategoryBadgeColor(category) {
-    const colors = {
-        "Government Services": { bg: "rgba(208,6,13,.18)",   border: "rgba(208,6,13,.40)",   text: "#ff6b6b" },
-        "Education Services":  { bg: "rgba(62,94,104,.25)",  border: "rgba(153,186,187,.40)", text: "#99BABB" },
-        "Printing Services":   { bg: "rgba(229,126,47,.18)", border: "rgba(229,126,47,.40)",  text: "#E57E2F" },
-        "ID Card Services":    { bg: "rgba(80,160,80,.18)",  border: "rgba(80,200,80,.35)",   text: "#5cb85c" },
-        "Banking Services":    { bg: "rgba(70,100,200,.18)", border: "rgba(100,140,255,.35)", text: "#7BAAF7" }
-    };
-    return colors[category] || colors["Government Services"];
+  renderServiceList(filtered);
 }
 
 function renderServiceList(services) {
-    const box = document.getElementById("list");
-    box.innerHTML = "";
+  const box = document.getElementById("list");
+  if (!box) return;
+  if (!services.length) {
+    box.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:36px;color:var(--ink-muted);">No services match the current filter.</div>`;
+    return;
+  }
 
-    if (!services.length) {
-        box.innerHTML = `
-            <div style="grid-column:1/-1;text-align:center;padding:40px;opacity:.6;font-size:18px;">
-                No services found.
-            </div>`;
-        return;
-    }
+  box.innerHTML = services.map(service => {
+    const appCharge  = service.applicationCharge || service.basePrice || 0;
+    const servCharge = service.serviceCharge || 0;
+    const total      = service.finalPrice || (appCharge + servCharge);
+    const cat        = service.category || "Government Services";
 
-    services.forEach(service => {
-        const appCharge  = service.applicationCharge || service.basePrice || 0;
-        const servCharge = service.serviceCharge || 0;
-        const total      = service.finalPrice || (appCharge + servCharge);
-        const cat        = service.category || "Government Services";
-        const badgeColor = getCategoryBadgeColor(cat);
-
-        box.innerHTML += `
-        <div class="admin-service-card">
-
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px;">
-                <h3 style="margin:0;font-size:18px;flex:1;">${service.name}</h3>
-                <span class="cat-badge" style="
-                    background:${badgeColor.bg};
-                    border:1px solid ${badgeColor.border};
-                    color:${badgeColor.text};
-                    padding:4px 10px;
-                    border-radius:999px;
-                    font-size:11px;
-                    font-weight:800;
-                    white-space:normal;
-                    word-break:break-word;
-                    text-align:center;
-                    max-width:130px;
-                    line-height:1.5;
-                    flex-shrink:1;
-                ">${cat}</span>
-            </div>
-
-            <div class="service-price-breakdown">
-                <p><strong>Application:</strong> ₹${appCharge}</p>
-                <p><strong>Service:</strong> ₹${servCharge}</p>
-                <p class="total-price"><strong>Total:</strong> ₹${total}</p>
-            </div>
-
-            <div class="service-actions">
-                <button class="edit-btn" onclick="openEditService('${service._id}')">Edit</button>
-                <button class="delete-btn" onclick="deleteService('${service._id}')">Delete</button>
-            </div>
-
+    return `
+      <div class="admin-service-card">
+        <div class="admin-service-top">
+          <h3>${escHtml(service.name)}</h3>
+          <span class="admin-cat-badge">${escHtml(cat.replace(" Services", ""))}</span>
         </div>
-        `;
-    });
+        <div class="service-price-breakdown">
+          <p><strong>Application:</strong> <span class="mono">₹${appCharge}</span></p>
+          <p><strong>Service Fee:</strong> <span class="mono">₹${servCharge}</span></p>
+          <p class="total-price"><strong>Total:</strong> <span class="mono">₹${total}</span></p>
+        </div>
+        <div class="service-actions">
+          <button type="button" class="edit-btn" onclick="openEditService('${service._id}')">Edit</button>
+          <button type="button" class="delete-btn" onclick="deleteService('${service._id}')">Delete</button>
+        </div>
+      </div>`;
+  }).join("");
 }
 
 async function addService() {
+  const run = async () => {
     const appCharge  = parseFloat(document.getElementById("applicationCharge").value) || 0;
     const servCharge = parseFloat(document.getElementById("serviceCharge").value) || 0;
     const category   = document.getElementById("serviceCategory")?.value || "Government Services";
+    const name       = document.getElementById("name").value.trim();
+
+    if (!name) return showToast("Please enter service name");
 
     const payload = {
-        name: document.getElementById("name").value.trim(),
-        applicationCharge: appCharge,
-        serviceCharge: servCharge,
-        basePrice: appCharge,
-        finalPrice: appCharge + servCharge,
-        documents: document.getElementById("documents").value
-            .split(",")
-            .map(d => d.trim())
-            .filter(d => d),
-        category
+      name,
+      applicationCharge: appCharge,
+      serviceCharge: servCharge,
+      basePrice: appCharge,
+      finalPrice: appCharge + servCharge,
+      documents: document.getElementById("documents").value.split(",").map(d => d.trim()).filter(Boolean),
+      category
     };
 
-    if (!payload.name) {
-        return alert("Please enter service name ❌");
-    }
-
     try {
-        const res = await fetch(`${API}/services/create`, {
-            method: "POST",
-            headers: jsonHeaders(),
-            body: JSON.stringify(payload)
-        });
+      const res  = await fetch(`${API}/services/create`, { method: "POST", headers: jsonHeaders(), body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (data.success || data._id) {
+        Core()?.invalidateCache("/services");
+        showToast("Service added to catalog");
+        document.getElementById("name").value = "";
+        document.getElementById("applicationCharge").value = "";
+        document.getElementById("serviceCharge").value = "";
+        document.getElementById("documents").value = "";
+        document.getElementById("totalPriceDisplay").textContent = "0";
+        loadServices();
+      } else {
+        showToast(data.message || "Failed to add service");
+      }
+    } catch { showToast("Network error"); }
+  };
 
-        const data = await res.json();
+  return Core() ? Core().runExclusive("admin:addService", run) : run();
+}
 
-        if (data.success || data._id) {
-            showToast("Service added successfully ✅");
+let pendingDeleteTarget = null;
 
-            document.getElementById("name").value = "";
-            document.getElementById("applicationCharge").value = "";
-            document.getElementById("serviceCharge").value = "";
-            document.getElementById("documents").value = "";
-            document.getElementById("totalPriceDisplay").textContent = "0";
-            if (document.getElementById("serviceCategory")) {
-                document.getElementById("serviceCategory").value = "Government Services";
-            }
+function openConfirmDeleteModal({ type, id, modalTitle, itemName, buttonText }) {
+  pendingDeleteTarget = { type, id, buttonText };
+  const titleEl = document.getElementById("confirmDeleteTitle");
+  const nameEl = document.getElementById("deleteServiceTargetName");
+  const btnEl = document.getElementById("confirmDeleteBtn");
+  if (titleEl) titleEl.textContent = modalTitle;
+  if (nameEl) nameEl.textContent = itemName;
+  if (btnEl) btnEl.textContent = buttonText;
+  document.getElementById("confirmDeleteModal")?.classList.remove("hidden");
+}
 
-            loadServices();
-            loadActivityLogs();
-        } else {
-            alert(data.message || "Failed to add service ❌");
-        }
-    } catch (err) {
-        console.error("Add service failed:", err);
-        alert("Network error. Please check your connection ❌");
+function deleteService(id) {
+  const svc = allServices.find(s => s._id === id);
+  openConfirmDeleteModal({
+    type: "service",
+    id,
+    modalTitle: "Delete Service",
+    itemName: svc?.name || "this service",
+    buttonText: "Delete Service"
+  });
+}
+
+function closeDeleteModal() {
+  document.getElementById("confirmDeleteModal")?.classList.add("hidden");
+  pendingDeleteTarget = null;
+}
+
+async function confirmDeleteService() {
+  const target = pendingDeleteTarget;
+  if (!target?.id) return closeDeleteModal();
+
+  const btn = document.getElementById("confirmDeleteBtn");
+  const isCard = target.type === "card";
+  const endpoint = isCard ? `${API}/cards/${target.id}` : `${API}/services/delete/${target.id}`;
+  const defaultBtnLabel = target.buttonText || (isCard ? "Delete Card" : "Delete Service");
+
+  const run = async () => {
+    if (btn) { btn.disabled = true; btn.textContent = "Deleting..."; }
+    try {
+      const res = await fetch(endpoint, { method: "DELETE", headers: authHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) {
+        showToast(data.message || `Failed to delete ${isCard ? "card" : "service"}`);
+        return;
+      }
+      Core()?.invalidateCache(isCard ? "/cards" : "/services");
+      closeDeleteModal();
+      showToast(isCard ? "Shaadi card deleted" : "Service deleted");
+      if (isCard) loadAdminCards(true);
+      else loadServices();
+    } catch {
+      showToast(`Network error while deleting ${isCard ? "card" : "service"}`);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = defaultBtnLabel; }
     }
+  };
+  return Core() ? Core().runExclusive(`admin:del:${target.type}:${target.id}`, run) : run();
 }
 
-async function deleteService(id) {
-    if (!confirm("Are you sure you want to delete this service?")) return;
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    closeDeleteModal();
+    closeEditService();
+    closeEditCardModal();
+    closeAdminProfile();
+  }
+});
 
-    await fetch(`${API}/services/delete/${id}`, {
-        method: "DELETE",
-        headers: authHeaders()
-    });
-
-    showToast("Service deleted ✅");
-    loadServices();
-    loadActivityLogs();
-}
-
-/* =============================================
-   EDIT SERVICE MODAL
-   ============================================= */
 let currentEditServiceId = null;
 
 async function openEditService(id) {
-    currentEditServiceId = id;
+  currentEditServiceId = id;
+  const cached = allServices.find(s => s._id === id);
+  const service = cached || await Core()?.fetchDeduped(`${API}/services/${id}`, { ttlMs: 15000 });
+  if (!service) return;
 
-    const res     = await fetch(`${API}/services/${id}`);
-    const service = await res.json();
-
-    document.getElementById("editName").value              = service.name || "";
-    document.getElementById("editApplicationCharge").value = service.applicationCharge || service.basePrice || 0;
-    document.getElementById("editServiceCharge").value     = service.serviceCharge || 0;
-    document.getElementById("editDocuments").value         = (service.documents || []).join(", ");
-
-    const editCatEl = document.getElementById("editServiceCategory");
-    if (editCatEl) {
-        editCatEl.value = service.category || "Government Services";
-    }
-
-    calculateEditTotal();
-
-    document.getElementById("editServiceModal").classList.remove("hidden");
+  document.getElementById("editName").value              = service.name || "";
+  document.getElementById("editApplicationCharge").value = service.applicationCharge || service.basePrice || 0;
+  document.getElementById("editServiceCharge").value     = service.serviceCharge || 0;
+  document.getElementById("editDocuments").value         = (service.documents || []).join(", ");
+  if (document.getElementById("editServiceCategory")) {
+    document.getElementById("editServiceCategory").value = service.category || "Government Services";
+  }
+  calculateEditTotal();
+  document.getElementById("editServiceModal").classList.remove("hidden");
 }
 
 async function updateService() {
-
-    if (!currentEditServiceId) {
-        return alert("No service selected ❌");
-    }
-
+  if (!currentEditServiceId) return;
+  const run = async () => {
     const appCharge  = parseFloat(document.getElementById("editApplicationCharge").value) || 0;
     const servCharge = parseFloat(document.getElementById("editServiceCharge").value) || 0;
     const name       = document.getElementById("editName").value.trim();
     const category   = document.getElementById("editServiceCategory")?.value || "Government Services";
-
-    if (!name) {
-        return alert("Please enter service name ❌");
-    }
+    if (!name) return showToast("Please enter service name");
 
     const payload = {
-        name,
-        applicationCharge: appCharge,
-        serviceCharge: servCharge,
-        basePrice: appCharge,
-        finalPrice: appCharge + servCharge,
-        documents: document.getElementById("editDocuments").value
-            .split(",")
-            .map(d => d.trim())
-            .filter(d => d),
-        category
+      name,
+      applicationCharge: appCharge,
+      serviceCharge: servCharge,
+      basePrice: appCharge,
+      finalPrice: appCharge + servCharge,
+      documents: document.getElementById("editDocuments").value.split(",").map(d => d.trim()).filter(Boolean),
+      category
     };
 
     try {
-        const res = await fetch(`${API}/services/update/${currentEditServiceId}`, {
-            method: "PUT",
-            headers: jsonHeaders(),
-            body: JSON.stringify(payload)
-        });
+      const res  = await fetch(`${API}/services/update/${currentEditServiceId}`, { method: "PUT", headers: jsonHeaders(), body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (data.success || data._id || data.service) {
+        Core()?.invalidateCache("/services");
+        showToast("Service updated");
+        closeEditService();
+        loadServices();
+      } else {
+        showToast(data.message || "Update failed");
+      }
+    } catch { showToast("Network error"); }
+  };
 
-        const data = await res.json();
-
-        if (data.success || data._id || data.service) {
-            showToast("Service updated successfully ✅");
-            closeEditService();
-            loadServices();
-            loadActivityLogs();
-        } else {
-            alert(data.message || "Failed to update service ❌");
-        }
-    } catch (err) {
-        console.error("Update failed:", err);
-        alert("Network error. Please check your connection.");
-    }
+  return Core() ? Core().runExclusive(`admin:editService:${currentEditServiceId}`, run) : run();
 }
 
 function closeEditService() {
-    document.getElementById("editServiceModal").classList.add("hidden");
-    currentEditServiceId = null;
+  document.getElementById("editServiceModal").classList.add("hidden");
+  currentEditServiceId = null;
 }
 
-/* =============================================
-   ORDERS — LOAD & RENDER
-   ============================================= */
-async function loadOrders() {
-
-    const res  = await fetch(`${API}/orders`, { headers: authHeaders() });
-    const data = await res.json();
-
-    const search = document.getElementById("searchBox")?.value?.toLowerCase() || "";
-
-    let orders = data.orders || [];
-
-    orders = orders.filter(order => {
-        const text = `
-        ${order.user?.name || ""}
-        ${order.user?.identifier || ""}
-        ${order.service?.name || ""}
-        ${order.status || ""}
-        `.toLowerCase();
-        return text.includes(search);
-    });
-
-    updateStats(orders);
-    renderOrders(orders);
-    setTimeout(() => { updateStats(orders); }, 100);
+/* ORDERS (CACHED + DEBOUNCED SEARCH + DEDUP) */
+async function loadOrders(forceRefresh = false) {
+  if (forceRefresh) Core()?.invalidateCache("/orders");
+  try {
+    const data = Core()
+      ? await Core().fetchDeduped(`${API}/orders`, { headers: authHeaders(), ttlMs: forceRefresh ? 0 : 15000 })
+      : await fetch(`${API}/orders`, { headers: authHeaders() }).then(r => r.json());
+    allOrders = data.orders || [];
+    applyOrderFilter();
+  } catch (err) {
+    console.error("Failed to load orders:", err);
+  }
 }
 
-/* =============================================
-   STATS
-   ============================================= */
+function applyOrderFilter() {
+  const search = (document.getElementById("searchBox")?.value || "").toLowerCase().trim();
+  const filtered = search
+    ? allOrders.filter(o => {
+        const name = o.service?.name || (o.cardOrderDetails?.cardTitle
+          ? `${o.cardOrderDetails.cardTitle} (${o.cardOrderDetails.quantity || 1} pcs)`
+          : "");
+        return `${o.user?.name || ""} ${o.user?.identifier || ""} ${name} ${o.status || ""}`
+          .toLowerCase()
+          .includes(search);
+      })
+    : allOrders;
+
+  updateStats(filtered);
+  renderOrders(filtered);
+}
+
 function updateStats(orders) {
+  const total     = orders.length;
+  const pending   = orders.filter(x => x.status === "pending").length;
+  const completed = orders.filter(x => x.status === "completed").length;
+  const rejected  = orders.filter(x => x.status === "rejected").length;
 
-    let total     = orders.length;
-    let pending   = orders.filter(x => x.status === "pending").length;
-    let completed = orders.filter(x => x.status === "completed").length;
-    let rejected  = orders.filter(x => x.status === "rejected").length;
+  let todayRevenue = 0, weeklyRevenue = 0, monthlyRevenue = 0, totalRevenue = 0;
+  const now = new Date();
 
-    let todayRevenue   = 0;
-    let weeklyRevenue  = 0;
-    let monthlyRevenue = 0;
-    let totalRevenue   = 0;
+  orders.forEach(order => {
+    if (order.status !== "completed") return;
+    const price     = Number(order.service?.finalPrice || order.cardOrderDetails?.totalPrice || 0);
+    const orderDate = new Date(order.createdAt);
+    totalRevenue += price;
+    if (orderDate.toDateString() === now.toDateString()) todayRevenue += price;
+    if ((now - orderDate) / 86400000 <= 7) weeklyRevenue += price;
+    if (orderDate.getMonth() === now.getMonth() && orderDate.getFullYear() === now.getFullYear()) monthlyRevenue += price;
+  });
 
-    const now = new Date();
+  setText("totalOrders", total);
+  setText("pendingOrders", pending);
+  setText("completedOrders", completed);
+  setText("rejectedOrders", rejected);
+  setText("todayRevenue", `₹${todayRevenue}`);
+  setText("weeklyRevenue", `₹${weeklyRevenue}`);
+  setText("monthlyRevenue", `₹${monthlyRevenue}`);
+  setText("totalRevenue", `₹${totalRevenue}`);
 
-    orders.forEach(order => {
-        if (order.status !== "completed") return;
-
-        const price     = Number(order.service?.finalPrice || 0);
-        const orderDate = new Date(order.createdAt);
-
-        totalRevenue += price;
-
-        if (orderDate.toDateString() === now.toDateString()) {
-            todayRevenue += price;
-        }
-
-        const diffDays = (now - orderDate) / (1000 * 60 * 60 * 24);
-        if (diffDays <= 7) weeklyRevenue += price;
-
-        if (
-            orderDate.getMonth() === now.getMonth() &&
-            orderDate.getFullYear() === now.getFullYear()
-        ) {
-            monthlyRevenue += price;
-        }
-    });
-
-    setText("totalOrders",     total);
-    setText("pendingOrders",   pending);
-    setText("completedOrders", completed);
-    setText("rejectedOrders",  rejected);
-    setText("todayRevenue",    `₹${todayRevenue}`);
-    setText("weeklyRevenue",   `₹${weeklyRevenue}`);
-    setText("monthlyRevenue",  `₹${monthlyRevenue}`);
-    setText("totalRevenue",    `₹${totalRevenue}`);
-
-    /* Update the pending badge in the sidebar nav */
-    updatePendingNavBadge(pending);
-
-    drawCharts(todayRevenue, weeklyRevenue, monthlyRevenue, totalRevenue);
+  updatePendingNavBadge(pending);
+  drawCharts(todayRevenue, weeklyRevenue, monthlyRevenue, totalRevenue);
 }
 
-/* =============================================
-   RENDER ORDERS — WITH TIMELINE CONTROLS
-   ============================================= */
 function renderOrders(orders) {
+  const box = document.getElementById("orders");
+  if (!box) return;
+  if (!orders.length) {
+    box.innerHTML = `<p style="padding:20px;color:var(--ink-muted);">No orders found matching your search.</p>`;
+    return;
+  }
 
-    const box = document.getElementById("orders");
-    box.innerHTML = "";
+  box.innerHTML = orders.map(order => {
+    const currentStage = order.timelineStage || "Order Placed";
+    const isCardOrder = order.orderType === "marriage-card" || (!order.service && Boolean(order.cardOrderDetails?.cardTitle));
+    const cardDet = order.cardOrderDetails || {};
+    const orderTitle = isCardOrder
+      ? `${cardDet.cardTitle || "Marriage Card"} (${cardDet.quantity || 1} pcs)`
+      : (order.service?.name || "Service");
+    const timelineList = isCardOrder ? CARD_TIMELINE_STAGES : TIMELINE_STAGES;
+    const timelineOptions = timelineList.map(stage =>
+      `<option value="${stage}" ${stage === currentStage ? "selected" : ""}>${stage}</option>`
+    ).join("");
 
-    if (!orders.length) {
-        box.innerHTML = "<p style='padding:20px;opacity:.6;'>No orders found.</p>";
-        return;
-    }
-
-    orders.forEach(order => {
-
-        let color = "#ffc107";
-        if (order.status === "completed") color = "#28a745";
-        if (order.status === "rejected")  color = "#dc3545";
-
-        const currentStage = order.timelineStage || "Order Placed";
-
-        /* Timeline stage selector for admin */
-        const timelineOptions = TIMELINE_STAGES.map(stage => `
-            <option value="${stage}" ${stage === currentStage ? "selected" : ""}>${stage}</option>
-        `).join("");
-
-        box.innerHTML += `
-        <div class="admin-order-card">
-
-            <h3>${order.service?.name || "Service"}</h3>
-
-            <p>${order.user?.name || "User"} (${order.user?.identifier || ""})</p>
-
-            <small>${new Date(order.createdAt).toLocaleString()}</small>
-
-            <div class="order-status-row">
-
-                <span class="status-badge status-${order.status}">
-                    ${order.status.charAt(0).toUpperCase() + order.status.slice(1)}
-                </span>
-
-                <span class="timeline-stage-pill">
-                    ${currentStage}
-                </span>
-
-            </div>
-
-            ${order.reason ? `<p>Reason: ${order.reason}</p>` : ""}
-
-            <!-- Timeline Stage Control -->
-            <div class="timeline-control-wrap">
-                <label style="font-size:12px;opacity:.6;display:block;margin-bottom:6px;">Update Timeline Stage</label>
-                <select class="timeline-select" id="timeline-${order._id}">
-                    ${timelineOptions}
-                </select>
-                <button class="timeline-update-btn" onclick="updateTimeline('${order._id}')">
-                    Update Stage
-                </button>
-            </div>
-
-            <div class="admin-order-right">
-
-                ${(order.files || []).map((file, fi) => `
-                    <a class="user-file-btn" target="_blank" href="${resolveFileURL(file)}">
-                        User File ${order.files.length > 1 ? fi + 1 : ""}
-                    </a>
-                `).join("")}
-
-                ${order.finalWorkFile ? `
-                    <a class="final-work-btn" target="_blank" href="${resolveFileURL(order.finalWorkFile)}">
-                        Final Work
-                    </a>
-                ` : ""}
-
-            </div>
-
-            ${order.status === "pending" ? `
-                <div class="admin-actions">
-                    <button onclick="completeOrder('${order._id}')">Complete</button>
-                    <input id="reason-${order._id}" placeholder="Reject reason">
-                    <button onclick="rejectOrder('${order._id}')">Reject</button>
-                </div>
-            ` : ""}
-
-            ${order.status === "completed" ? `
-                <div class="admin-actions">
-                    <input type="file" id="work-${order._id}">
-                    <button onclick="uploadWork('${order._id}')">Upload Work</button>
-                </div>
-            ` : ""}
-
+    return `
+      <div class="admin-order-card">
+        <div style="display:flex;align-items:center;gap:10px;">
+          ${isCardOrder && cardDet.imageUrl ? `<img class="admin-card-order-thumb" src="${resolveFileURL(cardDet.imageUrl)}" alt="Card">` : ""}
+          <div>
+            <h3>${escHtml(orderTitle)}</h3>
+            <p>${escHtml(order.user?.name || "User")} (${escHtml(order.user?.identifier || "")})</p>
+          </div>
         </div>
-        `;
-    });
+        ${isCardOrder ? `<p style="font-size:12px;color:var(--ink-secondary);margin:6px 0 2px;">Size: <strong>${escHtml(cardDet.actualSize || "Standard")}</strong> · Total: <strong>₹${Number(cardDet.totalPrice || 0).toLocaleString("en-IN")}</strong></p>` : ""}
+        ${isCardOrder && cardDet.printNotes ? `<p style="font-size:12px;color:var(--ink-muted);margin-bottom:4px;">Print Notes: ${escHtml(cardDet.printNotes)}</p>` : ""}
+        <small>${new Date(order.createdAt).toLocaleString()}</small>
+
+        <div class="order-status-row">
+          <span class="status-badge status-${order.status}">${escHtml(order.status)}</span>
+          <span class="timeline-stage-pill">${escHtml(currentStage)}</span>
+        </div>
+
+        ${order.reason ? `<p class="order-reject-reason">Reason: ${escHtml(order.reason)}</p>` : ""}
+
+        <div class="timeline-control-wrap">
+          <select class="timeline-select" id="timeline-${order._id}">${timelineOptions}</select>
+          <button type="button" class="timeline-update-btn" onclick="updateTimeline('${order._id}')">Update Stage</button>
+        </div>
+
+        <div class="admin-order-right">
+          ${(order.files || []).map((file, fi) => `
+            <a class="user-file-btn" target="_blank" rel="noopener noreferrer" href="${resolveFileURL(file)}">
+              Document ${order.files.length > 1 ? fi + 1 : ""}
+            </a>`).join("")}
+          ${Array.from(new Set([
+            ...(Array.isArray(order.finalWorkFiles) ? order.finalWorkFiles : []),
+            ...(order.finalWorkFile ? [order.finalWorkFile] : [])
+          ].filter(Boolean))).map((fw, wi, arr) => `
+            <a class="final-work-btn" target="_blank" rel="noopener noreferrer" href="${resolveFileURL(fw)}">
+              Final Work ${arr.length > 1 ? wi + 1 : ""}
+            </a>`).join("")}
+        </div>
+
+        ${order.status === "pending" ? `
+          <div class="admin-actions">
+            <button type="button" onclick="completeOrder('${order._id}')">Complete</button>
+            <input id="reason-${order._id}" placeholder="Rejection reason...">
+            <button type="button" onclick="rejectOrder('${order._id}')">Reject</button>
+          </div>` : ""}
+
+        ${order.status === "completed" ? `
+          <div class="admin-actions admin-upload-row">
+            <label class="admin-file-picker" for="work-${order._id}" id="workLabel-${order._id}">
+              <input type="file" id="work-${order._id}" class="admin-file-input" multiple onchange="handleAdminFileChange('${order._id}', this)">
+              <span class="afp-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              </span>
+              <span class="afp-text">
+                <span class="afp-title">Upload Final Work</span>
+                <span class="afp-filename" id="workFileName-${order._id}">PDF, PNG, JPG, WEBP</span>
+              </span>
+            </label>
+            <button type="button" class="admin-upload-submit-btn" id="workBtn-${order._id}" onclick="uploadWork('${order._id}')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>
+              <span>Submit</span>
+            </button>
+            <div class="admin-work-chips hidden" id="workChips-${order._id}"></div>
+          </div>` : ""}
+      </div>`;
+  }).join("");
 }
 
-/* =============================================
-   ORDER STATUS ACTIONS
-   ============================================= */
+/* ORDER ACTIONS WITH DOUBLE-SUBMIT LOCKS */
 async function completeOrder(id) {
+  return Core()?.runExclusive(`order:complete:${id}`, async () => {
     await fetch(`${API}/orders/update/${id}`, {
-        method: "PUT",
-        headers: jsonHeaders(),
-        body: JSON.stringify({ status: "completed" })
+      method: "PUT", headers: jsonHeaders(), body: JSON.stringify({ status: "completed" })
     });
-    loadOrders();
-    loadActivityLogs();
+    showToast("Order marked completed");
+    loadOrders(true);
+  });
 }
 
 async function rejectOrder(id) {
-    const reason = document.getElementById(`reason-${id}`)?.value?.trim();
-
-    if (!reason) return alert("Enter reason");
-
+  const reason = document.getElementById(`reason-${id}`)?.value?.trim();
+  if (!reason) return showToast("Please enter a rejection reason");
+  return Core()?.runExclusive(`order:reject:${id}`, async () => {
     await fetch(`${API}/orders/update/${id}`, {
-        method: "PUT",
-        headers: jsonHeaders(),
-        body: JSON.stringify({ status: "rejected", reason })
+      method: "PUT", headers: jsonHeaders(), body: JSON.stringify({ status: "rejected", reason })
     });
-    loadOrders();
-    loadActivityLogs();
+    showToast("Order rejected");
+    loadOrders(true);
+  });
+}
+
+const _adminWorkQueue = {};
+
+function handleAdminFileChange(id, inputEl) {
+  const picked = Array.from(inputEl?.files || []);
+  if (!_adminWorkQueue[id]) _adminWorkQueue[id] = [];
+
+  picked.forEach(file => {
+    const exists = _adminWorkQueue[id].some(f => f.name === file.name && f.size === file.size);
+    if (!exists) _adminWorkQueue[id].push(file);
+  });
+
+  if (inputEl) inputEl.value = "";
+  _renderAdminWorkChips(id);
+}
+
+function removeAdminWorkFile(id, idx) {
+  if (!_adminWorkQueue[id]) return;
+  _adminWorkQueue[id].splice(idx, 1);
+  _renderAdminWorkChips(id);
+}
+
+function _renderAdminWorkChips(id) {
+  const files   = _adminWorkQueue[id] || [];
+  const labelEl = document.getElementById(`workLabel-${id}`);
+  const nameEl  = document.getElementById(`workFileName-${id}`);
+  const chipsEl = document.getElementById(`workChips-${id}`);
+
+  if (labelEl && nameEl) {
+    if (files.length === 1) {
+      labelEl.classList.add("is-selected");
+      nameEl.textContent = files[0].name;
+      nameEl.title = files[0].name;
+    } else if (files.length > 1) {
+      labelEl.classList.add("is-selected");
+      nameEl.textContent = `${files.length} files selected`;
+      nameEl.title = files.map(f => f.name).join(", ");
+    } else {
+      labelEl.classList.remove("is-selected");
+      nameEl.textContent = "PDF, PNG, JPG, WEBP";
+      nameEl.title = "";
+    }
+  }
+
+  if (chipsEl) {
+    if (!files.length) {
+      chipsEl.classList.add("hidden");
+      chipsEl.innerHTML = "";
+    } else {
+      chipsEl.classList.remove("hidden");
+      chipsEl.innerHTML = files.map((f, i) => `
+        <span class="admin-work-chip" title="${escHtml(f.name)}">
+          <span>${escHtml(f.name)}</span>
+          <button type="button" class="admin-work-chip-del" onclick="removeAdminWorkFile('${id}', ${i})" aria-label="Remove">✕</button>
+        </span>
+      `).join("");
+    }
+  }
 }
 
 async function uploadWork(id) {
+  const fileInput = document.getElementById(`work-${id}`);
+  const queued = (_adminWorkQueue[id] && _adminWorkQueue[id].length)
+    ? [..._adminWorkQueue[id]]
+    : Array.from(fileInput?.files || []);
 
-    const fileInput =
-    document.getElementById(
-        `work-${id}`
-    );
+  if (!queued.length) return showToast("Please select files to upload");
 
-    if (
-        !fileInput ||
-        !fileInput.files ||
-        !fileInput.files[0]
-    ) {
-
-        alert(
-            "Please select a file first ❌"
-        );
-
-        return;
-
-    }
-
-    const formData =
-    new FormData();
-
-    formData.append(
-        "workFile",
-        fileInput.files[0]
-    );
+  return Core()?.runExclusive(`order:upload:${id}`, async () => {
+    const btn = document.getElementById(`workBtn-${id}`);
+    if (btn) { btn.disabled = true; btn.querySelector("span").textContent = "Uploading..."; }
 
     try {
+      const fd = new FormData();
+      queued.forEach(f => fd.append("workFile", f));
+      const res = await fetch(`${API}/orders/upload-work/${id}`, {
+        method: "POST", headers: authHeaders(), body: fd
+      });
+      const data = await res.json().catch(() => ({
+        success: false,
+        message: res.status >= 400 ? "Unexpected field" : "Upload failed"
+      }));
 
-        const response =
-        await fetch(
-
-            `${API}/orders/upload-work/${id}`,
-
-            {
-                method: "POST",
-
-                headers: {
-                    Authorization:
-                    getToken()
-                },
-
-                body:
-                formData
-            }
-
-        );
-
-        const rawResponse =
-        await response.text();
-
-        let data;
-
-        try {
-
-            data =
-            JSON.parse(
-                rawResponse
-            );
-
-        }
-
-        catch {
-
-            console.error(
-                "Admin Upload Raw Response:",
-                rawResponse
-            );
-
-            alert(
-                "Backend returned invalid response ❌"
-            );
-
-            return;
-
-        }
-
-        if (data.success) {
-
-            showToast(
-                "Final work uploaded ✅"
-            );
-
-            loadOrders();
-
-            loadActivityLogs();
-
-            return;
-
-        }
-
-        alert(
-            data.message ||
-            "Upload failed ❌"
-        );
-
+      if (data.success) {
+        _adminWorkQueue[id] = [];
+        showToast(queued.length > 1 ? `${queued.length} files uploaded` : "File uploaded");
+        loadOrders(true);
+      } else if (/unexpected field/i.test(data.message || "") && queued.length > 1) {
+        showToast("Run local backend (npm start) or redeploy Render for multi-file upload");
+      } else {
+        showToast(data.message || "Upload failed");
+      }
+    } catch {
+      showToast("Upload failed");
+    } finally {
+      if (btn) { btn.disabled = false; btn.querySelector("span").textContent = "Submit"; }
     }
-
-    catch (error) {
-
-        console.error(
-            "Admin Upload Error:",
-            error
-        );
-
-        alert(
-            "Upload failed ❌"
-        );
-
-    }
-
+  });
 }
 
-/* =============================================
-   ORDER TIMELINE UPDATE
-   ============================================= */
 async function updateTimeline(orderId) {
-
-    const select = document.getElementById(`timeline-${orderId}`);
-    const stage  = select?.value;
-
-    if (!stage) return;
-
+  const stage = document.getElementById(`timeline-${orderId}`)?.value;
+  if (!stage) return;
+  return Core()?.runExclusive(`order:timeline:${orderId}`, async () => {
     try {
-        const res = await fetch(`${API}/orders/timeline/${orderId}`, {
-            method: "PUT",
-            headers: jsonHeaders(),
-            body: JSON.stringify({ timelineStage: stage })
-        });
-
-        const data = await res.json();
-
-        if (data.success) {
-            showToast(`Timeline updated: ${stage} ✅`);
-            loadOrders();
-            loadActivityLogs();
-        } else {
-            alert(data.message || "Failed to update timeline");
-        }
-    } catch (err) {
-        console.error("Timeline update error:", err);
-        alert("Network error");
-    }
+      const res  = await fetch(`${API}/orders/timeline/${orderId}`, {
+        method: "PUT", headers: jsonHeaders(), body: JSON.stringify({ timelineStage: stage })
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast(`Stage updated: ${stage}`);
+        loadOrders(true);
+      } else {
+        showToast(data.message || "Failed to update timeline");
+      }
+    } catch { showToast("Network error"); }
+  });
 }
 
-/* =============================================
-   CHARTS
-   ============================================= */
-let barChartInstance  = null;
-let lineChartInstance = null;
+/* BACKGROUND QUEUE CSV EXPORT */
+async function queueExportOrders() {
+  const search = document.getElementById("searchBox")?.value?.trim() || "";
+  return Core()?.runExclusive("admin:exportCsv", async () => {
+    try {
+      const res = await fetch(`${API}/orders/export/queue`, {
+        method: "POST",
+        headers: jsonHeaders(),
+        body: JSON.stringify({ status: "all", search })
+      });
+
+      if (res.ok && window.VETaskQueue) {
+        const qData = await res.json();
+        showToast("Orders CSV export queued in background");
+        await window.VETaskQueue.trackBackendJob({
+          jobId: qData.jobId,
+          title: "Orders Revenue Export (.csv)",
+          token: getToken(),
+          apiBase: API
+        });
+        showToast("CSV export downloaded");
+        return;
+      }
+
+      /* Fallback client CSV export if remote backend hasn't redeployed /export/queue yet */
+      const rows = [["Customer", "Contact", "Service", "Total (INR)", "Status", "Stage", "Date"].join(",")];
+      allOrders.forEach(o => {
+        const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+        rows.push([
+          esc(o.user?.name), esc(o.user?.identifier),
+          esc(o.service?.name || (o.cardOrderDetails?.cardTitle ? `${o.cardOrderDetails.cardTitle} (${o.cardOrderDetails.quantity} pcs)` : "Service")),
+          esc(o.service?.finalPrice || o.service?.basePrice || o.cardOrderDetails?.totalPrice || 0),
+          esc(o.status), esc(o.timelineStage || "Order Placed"),
+          esc(new Date(o.createdAt).toISOString())
+        ].join(","));
+      });
+      const blob = new Blob([rows.join("\r\n")], { type: "text/csv;charset=utf-8" });
+      const url  = URL.createObjectURL(blob);
+      const a    = document.createElement("a");
+      a.href     = url;
+      a.download = `verma-enterprises-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showToast("CSV exported locally");
+    } catch (err) {
+      console.error("CSV export error:", err);
+      showToast("Failed to export orders CSV");
+    }
+  });
+}
+
+/* CHARTS */
+let barChartInstance = null, lineChartInstance = null;
 
 function drawCharts(today, week, month, total) {
+  lastChartMetrics = { today, week, month, total };
+  if (typeof Chart === "undefined") return;
+  const barCtx  = document.getElementById("barChart")?.getContext("2d");
+  const lineCtx = document.getElementById("lineChart")?.getContext("2d");
+  if (!barCtx || !lineCtx) return;
 
-    const barCtx  = document.getElementById("barChart")?.getContext("2d");
-    const lineCtx = document.getElementById("lineChart")?.getContext("2d");
+  if (barChartInstance)  barChartInstance.destroy();
+  if (lineChartInstance) lineChartInstance.destroy();
 
-    if (!barCtx || !lineCtx) return;
+  const isDark     = document.documentElement.getAttribute("data-theme") !== "light";
+  const tickColor  = isDark ? "#A6AAC2" : "#43475F";
+  const gridColor  = isDark ? "rgba(255, 255, 255, 0.08)" : "#DDE1EE";
+  const scaleCfg = {
+    x: { grid: { display: false }, ticks: { color: tickColor, font: { size: 12 } } },
+    y: { grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 12 } } }
+  };
 
-    if (barChartInstance)  barChartInstance.destroy();
-    if (lineChartInstance) lineChartInstance.destroy();
+  barChartInstance = new Chart(barCtx, {
+    type: "bar",
+    data: {
+      labels: ["Today", "Week", "Month", "All Time"],
+      datasets: [{
+        label: "Revenue (₹)",
+        data: [today, week, month, total],
+        backgroundColor: ["#F59E0B", "#818CF8", "#6366F1", "#4338CA"],
+        borderRadius: 8
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: scaleCfg }
+  });
 
-    barChartInstance = new Chart(barCtx, {
-        type: "bar",
-        data: {
-            labels: ["Today", "Week", "Month", "Total"],
-            datasets: [{
-                label: "Revenue ₹",
-                data: [today, week, month, total],
-                backgroundColor: [
-                    "rgba(62,94,104,.85)",
-                    "rgba(44,69,80,.85)",
-                    "rgba(153,186,187,.75)",
-                    "rgba(160,0,5,.80)"
-                ],
-                borderColor: ["#3E5E68", "#2C4550", "#99BABB", "#D0060D"],
-                borderWidth: 1,
-                borderRadius: 10
-            }]
-        },
-        options: {
-            responsive: true,
-            plugins: { legend: { labels: { color: "#fff" } } },
-            scales: {
-                x: { ticks: { color: "#fff" } },
-                y: { ticks: { color: "#fff" } }
-            }
-        }
-    });
-
-    lineChartInstance = new Chart(lineCtx, {
-        type: "line",
-        data: {
-            labels: ["Today", "Week", "Month", "Total"],
-            datasets: [{
-                label: "Growth",
-                data: [today, week, month, total],
-                fill: true,
-                tension: 0.4,
-                borderWidth: 3,
-                borderColor: "#D0060D",
-                backgroundColor: "rgba(160,0,5,.15)",
-                pointBackgroundColor: "#D0060D",
-                pointBorderColor: "#fff",
-                pointRadius: 5,
-                pointHoverRadius: 7
-            }]
-        },
-        options: {
-            responsive: true,
-            plugins: { legend: { labels: { color: "#fff" } } },
-            scales: {
-                x: { ticks: { color: "#fff" } },
-                y: { ticks: { color: "#fff" } }
-            }
-        }
-    });
+  lineChartInstance = new Chart(lineCtx, {
+    type: "line",
+    data: {
+      labels: ["Today", "Week", "Month", "All Time"],
+      datasets: [{
+        label: "Cumulative Growth (₹)",
+        data: [today, week, month, total],
+        fill: true,
+        tension: 0.35,
+        borderWidth: 2.5,
+        borderColor: isDark ? "#818CF8" : "#4F46E5",
+        backgroundColor: isDark ? "rgba(129, 140, 248, 0.16)" : "rgba(79, 70, 229, 0.12)",
+        pointBackgroundColor: "#F59E0B",
+        pointBorderColor: isDark ? "#171824" : "#FFFFFF",
+        pointBorderWidth: 2,
+        pointRadius: 5
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: scaleCfg }
+  });
 }
 
-/* =============================================
-   ACTIVITY LOGS
-   ============================================= */
-async function loadActivityLogs() {
-
-    const search    = document.getElementById("activitySearchInput")?.value?.trim() || "";
-    const container = document.getElementById("activityLogList");
-
-    if (!container) return;
-
-    try {
-        const url = search
-            ? `${API}/orders/activity-logs?search=${encodeURIComponent(search)}`
-            : `${API}/orders/activity-logs`;
-
-        const res  = await fetch(url, { headers: authHeaders() });
-        const data = await res.json();
-
-        if (!data.success || !data.logs.length) {
-            container.innerHTML = `<div class="activity-log-empty">No activity logs found.</div>`;
-            return;
-        }
-
-        const categoryIcons = {
-            service:  "⚙️",
-            order:    "📋",
-            pricing:  "💰",
-            upload:   "📤",
-            timeline: "🕐"
-        };
-
-        container.innerHTML = data.logs.map(log => {
-
-            const icon    = categoryIcons[log.category] || "📋";
-            const dateStr = new Date(log.createdAt).toLocaleString();
-
-            return `
-            <div class="activity-log-item" data-cat="${log.category}">
-                <div class="activity-log-icon">${icon}</div>
-                <div class="activity-log-body">
-                    <div class="activity-log-action">${log.action}</div>
-                    <div class="activity-log-meta">
-                        ${log.adminName} &nbsp;·&nbsp; ${dateStr}
-                    </div>
-                </div>
-            </div>`;
-
-        }).join("");
-
-    } catch (err) {
-        console.error("Activity log load error:", err);
-        container.innerHTML = `<div class="activity-log-empty">Failed to load activity logs.</div>`;
-    }
-}
-
-/* =============================================
-   ADMIN PROFILE
-   ============================================= */
+// Admin profile & OTP modal
 async function openAdminProfile() {
-
-    const res  = await fetch(`${API}/auth/me`, { headers: authHeaders() });
-    const data = await res.json();
-
+  try {
+    const data = Core()
+      ? await Core().fetchDeduped(`${API}/auth/me`, { headers: authHeaders(), ttlMs: 30000 })
+      : await fetch(`${API}/auth/me`, { headers: authHeaders() }).then(r => r.json());
     if (data.success) {
-        document.getElementById("adminName").value       = data.user.name;
-        document.getElementById("adminIdentifier").value = data.user.identifier;
+      document.getElementById("adminName").value       = data.user.name;
+      document.getElementById("adminIdentifier").value = data.user.identifier;
     }
-
     document.getElementById("adminProfileModal").classList.remove("hidden");
+  } catch { showToast("Could not load admin profile"); }
 }
 
 function closeAdminProfile() {
-    document.getElementById("adminProfileModal").classList.add("hidden");
+  document.getElementById("adminProfileModal").classList.add("hidden");
 }
 
-/* =============================================
-   ADMIN PASSWORD STRENGTH — shared utility
-   ============================================= */
 function adminEvaluatePassword(pwd) {
-    if (!pwd) return { valid: false, strength: -1, label: "" };
-    const hasUpper   = /[A-Z]/.test(pwd);
-    const hasLower   = /[a-z]/.test(pwd);
-    const hasDigit   = /\d/.test(pwd);
-    const hasSpecial = /[^A-Za-z0-9]/.test(pwd);
-    const longEnough = pwd.length >= 6;
-    const valid      = hasUpper && hasDigit && hasSpecial && longEnough;
-    const score      = [hasUpper, hasLower, hasDigit, hasSpecial, longEnough, pwd.length >= 10].filter(Boolean).length;
-    let strength, label;
-    if (score <= 2)      { strength = 0; label = "Weak"; }
-    else if (score <= 4) { strength = 1; label = "Medium"; }
-    else                 { strength = 2; label = "Strong"; }
-    return { valid, strength, label };
-}
-
-function adminRenderStrength(barId, msgId, pwd) {
-    const bar = document.getElementById(barId);
-    const msg = document.getElementById(msgId);
-    if (!bar || !msg) return;
-    if (!pwd) { bar.style.width = "0%"; msg.textContent = ""; return; }
-    const { strength, label, valid } = adminEvaluatePassword(pwd);
-    const widths  = ["33%", "66%", "100%"];
-    const colors  = ["#ef4444", "#f59e0b", "#22c55e"];
-    bar.style.width      = widths[strength] || "33%";
-    bar.style.background = colors[strength] || colors[0];
-    const hints = [];
-    if (!/[A-Z]/.test(pwd))        hints.push("uppercase letter");
-    if (!/\d/.test(pwd))           hints.push("number");
-    if (!/[^A-Za-z0-9]/.test(pwd)) hints.push("special character");
-    if (pwd.length < 6)            hints.push("6+ characters");
-    msg.textContent = valid
-        ? "✅ " + label + " password"
-        : "⚠️ " + label + " — add: " + hints.join(", ");
-    msg.style.color = valid ? "#22c55e" : (strength === 1 ? "#f59e0b" : "#ef4444");
+  if (!pwd) return { valid: false, strength: 0, label: "" };
+  const hasUpper   = /[A-Z]/.test(pwd);
+  const hasLower   = /[a-z]/.test(pwd);
+  const hasDigit   = /\d/.test(pwd);
+  const hasSpecial = /[^A-Za-z0-9]/.test(pwd);
+  const longEnough = pwd.length >= 6;
+  const valid      = hasUpper && hasDigit && hasSpecial && longEnough;
+  const score      = [hasUpper, hasLower, hasDigit, hasSpecial, longEnough, pwd.length >= 10].filter(Boolean).length;
+  let strength = 0, label = "Weak";
+  if (score > 4) { strength = 2; label = "Strong"; }
+  else if (score > 2) { strength = 1; label = "Medium"; }
+  return { valid, strength, label };
 }
 
 function checkAdminProfilePwdStrength(pwd) {
-    adminRenderStrength("adminProfileStrengthBar", "adminProfileStrengthMsg", pwd);
-}
-
-function checkAdminForgotPwdStrength(pwd) {
-    if (typeof _renderStrengthBar === "function") {
-        _renderStrengthBar("adminForgotStrengthBar", "adminForgotStrengthMsg", pwd);
-    } else {
-        adminRenderStrength("adminForgotStrengthBar", "adminForgotStrengthMsg", pwd);
-    }
+  const bar = document.getElementById("adminProfileStrengthBar");
+  const msg = document.getElementById("adminProfileStrengthMsg");
+  if (!bar || !msg) return;
+  if (!pwd) { bar.style.width = "0%"; msg.textContent = ""; return; }
+  const { strength, label, valid } = adminEvaluatePassword(pwd);
+  const widths = ["33%", "66%", "100%"];
+  const colors = ["#DC2626", "#D97706", "#15803D"];
+  bar.style.width      = widths[strength];
+  bar.style.background = colors[strength];
+  msg.textContent      = valid ? `${label} password` : `${label} — include uppercase, number & symbol`;
+  msg.style.color      = colors[strength];
 }
 
 function toggleAdminPass(inputId, iconEl) {
-    const input = document.getElementById(inputId);
-    if (!input) return;
-    input.type = input.type === "password" ? "text" : "password";
-    iconEl.style.opacity = input.type === "text" ? "1" : "0.5";
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  input.type = input.type === "password" ? "text" : "password";
+  if (iconEl) iconEl.textContent = input.type === "text" ? "Hide" : "Show";
 }
 
 async function sendAdminOtp() {
-    const identifier = document.getElementById("adminIdentifier").value.trim();
-    if (!identifier) return showToast("Admin identifier not loaded. Please reopen profile ❌");
+  const identifier = document.getElementById("adminIdentifier").value.trim();
+  if (!identifier) return showToast("Admin email missing");
+  return Core()?.runExclusive("admin:sendOtp", async () => {
     try {
-        const res  = await fetch(`${API}/otp/send-otp`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ identifier })
-        });
-        const data = await res.json();
-        showToast(data.message || "OTP sent ✅");
-    } catch {
-        showToast("Failed to send OTP ❌");
-    }
+      const res  = await fetch(`${API}/otp/send-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier, purpose: "admin-profile" })
+      });
+      const data = await res.json();
+      showToast(data.message || "7-digit OTP sent (valid 2 mins, one-use only)");
+    } catch { showToast("Failed to send OTP"); }
+  });
 }
 
 async function changeAdminPassword() {
-    const pass       = document.getElementById("adminPass")?.value     || "";
-    const confirm    = document.getElementById("adminConfirm")?.value  || "";
-    const otp        = document.getElementById("adminOtp")?.value.trim() || "";
-    const identifier = document.getElementById("adminIdentifier")?.value.trim() || "";
+  const pass    = document.getElementById("adminPass")?.value || "";
+  const confirm = document.getElementById("adminConfirm")?.value || "";
+  const otp     = document.getElementById("adminOtp")?.value.trim() || "";
 
-    if (!otp) return showToast("Please enter the OTP first ❌");
+  if (!/^\d{7}$/.test(otp)) return showToast("Enter the 7-digit OTP sent to your email");
+  if (!adminEvaluatePassword(pass).valid) return showToast("Password too weak");
+  if (pass !== confirm) return showToast("Passwords do not match");
 
-    const { valid } = adminEvaluatePassword(pass);
-    if (!valid) return showToast("Password must be ≥6 chars with uppercase, number & special character ❌");
-    if (pass !== confirm) return showToast("Passwords do not match ❌");
-
+  return Core()?.runExclusive("admin:changePwd", async () => {
     try {
-        const verifyRes  = await fetch(`${API}/otp/verify-otp`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ identifier, otp })
-        });
-        const verifyData = await verifyRes.json();
-        if (!verifyData.success) return showToast("Invalid OTP ❌");
-
-        const res  = await fetch(`${API}/auth/admin-change-password-direct`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: getToken() },
-            body: JSON.stringify({ newPassword: pass })
-        });
-        const data = await res.json();
-        showToast(data.message || (data.success ? "Password updated ✅" : "Failed ❌"));
-        if (data.success) {
-            closeAdminProfile();
-            ["adminPass","adminConfirm","adminOtp"].forEach(id => {
-                const el = document.getElementById(id);
-                if (el) el.value = "";
-            });
-            adminRenderStrength("adminProfileStrengthBar", "adminProfileStrengthMsg", "");
-        }
-    } catch {
-        showToast("Network error ❌");
-    }
+      const res  = await fetch(`${API}/auth/admin-change-password-direct`, {
+        method: "POST",
+        headers: jsonHeaders(),
+        body: JSON.stringify({ otp, newPassword: pass })
+      });
+      const data = await res.json();
+      showToast(data.message || (data.success ? "Password updated" : "Failed"));
+      if (data.success) closeAdminProfile();
+    } catch { showToast("Network error"); }
+  });
 }
 
-/* =============================================
-   TOAST NOTIFICATION
-   ============================================= */
-function showToast(msg) {
-    let toast = document.getElementById("adminToast");
+// Marriage Cards management (owner CRUD, prices, stock, sizes, photos)
+let allAdminCards = [];
+let editingCardId = null;
 
-    if (!toast) {
-        toast = document.createElement("div");
-        toast.id = "adminToast";
-        toast.style.cssText = `
-            position:fixed;
-            bottom:32px;
-            right:32px;
-            background:linear-gradient(90deg,#2C4550,#3E5E68);
-            color:#fff;
-            padding:16px 26px;
-            border-radius:16px;
-            font-weight:800;
-            font-size:16px;
-            z-index:9999;
-            box-shadow:0 12px 30px rgba(0,0,0,.4);
-            transition:.4s;
-            transform:translateY(80px);
-            opacity:0;
-        `;
-        document.body.appendChild(toast);
+function previewAdminCardPhotos(fileList, stripId) {
+  const strip = document.getElementById(stripId);
+  if (!strip) return;
+  const files = Array.from(fileList || []).slice(0, 6);
+  strip.innerHTML = "";
+  files.forEach(file => {
+    const url = URL.createObjectURL(file);
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = file.name;
+    img.onload = () => URL.revokeObjectURL(url);
+    strip.appendChild(img);
+  });
+}
+
+async function loadAdminCards(forceRefresh = false) {
+  const grid = document.getElementById("adminCardsList");
+  if (!grid) return;
+  if (forceRefresh) Core()?.invalidateCache("/cards");
+
+  try {
+    const data = Core()
+      ? await Core().fetchDeduped(`${API}/cards/admin`, { headers: authHeaders(), ttlMs: forceRefresh ? 0 : 15000 })
+      : await fetch(`${API}/cards/admin`, { headers: authHeaders() }).then(r => r.json());
+
+    allAdminCards = Array.isArray(data?.cards) ? data.cards : [];
+    renderAdminCards();
+  } catch (err) {
+    console.error("Load admin cards error:", err);
+    grid.innerHTML = `<p style="padding:18px;color:var(--ink-muted);">Failed to load Shaadi cards.</p>`;
+  }
+}
+
+function renderAdminCards() {
+  const grid = document.getElementById("adminCardsList");
+  if (!grid) return;
+
+  if (!allAdminCards.length) {
+    grid.innerHTML = `<p style="padding:18px;color:var(--ink-muted);">No marriage card samples added yet. Add your first sample above.</p>`;
+    return;
+  }
+
+  grid.innerHTML = allAdminCards.map(card => `
+    <div class="admin-card-item">
+      <div class="admin-card-thumb">
+        <img src="${resolveFileURL(card.imageUrl)}" alt="${escHtml(card.title)}">
+        <span class="admin-card-size-tag">${escHtml(card.actualSize)}</span>
+      </div>
+      <div class="admin-card-body">
+        <div class="admin-card-title">${escHtml(card.title)}</div>
+        <div class="admin-card-sub">${escHtml(card.code || "SC")} · ${escHtml(card.paperFinish || "Cardstock")} · Min ${Math.max(100, Number(card.minOrderQty) || 100)}</div>
+        <div class="admin-card-inline-edit">
+          <div>
+            <label for="cardPrice-${card._id}">Price (₹ ${escHtml(card.priceUnit || "per card")})</label>
+            <input id="cardPrice-${card._id}" type="number" min="0" value="${Number(card.price || 0)}">
+          </div>
+          <div>
+            <label for="cardStock-${card._id}">Stock</label>
+            <input id="cardStock-${card._id}" type="number" min="0" value="${Number(card.stock || 0)}">
+          </div>
+          <button type="button" class="admin-card-save-btn" onclick="quickSaveAdminCard('${card._id}')">Save</button>
+        </div>
+        <div class="admin-card-actions">
+          <button type="button" onclick="openEditCardModal('${card._id}')">Edit Details</button>
+          <button type="button" class="danger-btn" onclick="deleteAdminCard('${card._id}')">Delete</button>
+        </div>
+      </div>
+    </div>
+  `).join("");
+}
+
+async function addAdminCard() {
+  const title = document.getElementById("cardTitle")?.value.trim() || "";
+  const actualSize = document.getElementById("cardSize")?.value.trim() || "";
+  const price = document.getElementById("cardPrice")?.value || "0";
+  const minQtyVal = Math.max(100, parseInt(document.getElementById("cardMinQty")?.value, 10) || 100);
+  const stockRaw = document.getElementById("cardStock")?.value;
+  const stockVal = stockRaw !== undefined && stockRaw !== "" ? Math.max(0, parseInt(stockRaw, 10) || 0) : 1500;
+  const files = Array.from(document.getElementById("cardImagesInput")?.files || []);
+
+  if (!title) return showToast("Enter card title");
+  if (!actualSize) return showToast("Enter actual card size (e.g. 9 x 6 inches)");
+  if (!files.length) return showToast("Upload at least one sample photo");
+
+  return Core()?.runExclusive("admin:addCard", async () => {
+    const btn = document.getElementById("addCardBtn");
+    const btnSpan = btn?.querySelector("span");
+    if (btn) {
+      btn.disabled = true;
+      if (btnSpan) btnSpan.textContent = "Uploading Card...";
     }
+    try {
+      const fd = new FormData();
+      fd.append("title", title);
+      fd.append("code", document.getElementById("cardCode")?.value.trim() || "");
+      fd.append("actualSize", actualSize);
+      fd.append("paperFinish", document.getElementById("cardFinish")?.value.trim() || "");
+      fd.append("price", price);
+      fd.append("priceUnit", document.getElementById("cardPriceUnit")?.value || "per card");
+      fd.append("minOrderQty", String(minQtyVal));
+      fd.append("stock", String(stockVal));
+      fd.append("description", document.getElementById("cardDesc")?.value.trim() || "");
+      files.slice(0, 6).forEach(f => fd.append("cardImages", f));
 
-    toast.textContent = msg;
-    toast.style.transform = "translateY(0)";
-    toast.style.opacity = "1";
+      const res = await fetch(`${API}/cards`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: fd
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast("Shaadi card sample added");
+        ["cardTitle", "cardCode", "cardSize", "cardFinish", "cardPrice", "cardDesc"].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.value = "";
+        });
+        if (document.getElementById("cardMinQty")) document.getElementById("cardMinQty").value = "100";
+        if (document.getElementById("cardStock")) document.getElementById("cardStock").value = "1500";
+        if (document.getElementById("cardImagesInput")) document.getElementById("cardImagesInput").value = "";
+        if (document.getElementById("cardPhotoPreviewStrip")) document.getElementById("cardPhotoPreviewStrip").innerHTML = "";
+        loadAdminCards(true);
+      } else {
+        showToast(data.message || "Failed to add card");
+      }
+    } catch {
+      showToast("Network error adding card");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        if (btnSpan) btnSpan.textContent = "Add Shaadi Card";
+      }
+    }
+  });
+}
 
-    setTimeout(() => {
-        toast.style.transform = "translateY(80px)";
-        toast.style.opacity = "0";
-    }, 3000);
+async function quickSaveAdminCard(id) {
+  const price = document.getElementById(`cardPrice-${id}`)?.value;
+  const stock = document.getElementById(`cardStock-${id}`)?.value;
+  return Core()?.runExclusive(`admin:quickCard:${id}`, async () => {
+    try {
+      const res = await fetch(`${API}/cards/${id}/stock`, {
+        method: "PATCH",
+        headers: jsonHeaders(),
+        body: JSON.stringify({ price: Number(price), stock: Number(stock) })
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast("Card price & stock saved");
+        loadAdminCards(true);
+      } else {
+        showToast(data.message || "Update failed");
+      }
+    } catch {
+      showToast("Network error");
+    }
+  });
+}
+
+function openEditCardModal(id) {
+  const card = allAdminCards.find(c => c._id === id);
+  if (!card) return;
+  editingCardId = id;
+  document.getElementById("editCardTitle").value = card.title || "";
+  document.getElementById("editCardCode").value = card.code || "";
+  document.getElementById("editCardSize").value = card.actualSize || "";
+  document.getElementById("editCardFinish").value = card.paperFinish || "";
+  document.getElementById("editCardPrice").value = card.price ?? 0;
+  document.getElementById("editCardUnit").value = card.priceUnit || "per card";
+  document.getElementById("editCardMinQty").value = Math.max(100, Number(card.minOrderQty) || 100);
+  document.getElementById("editCardStock").value = card.stock ?? 0;
+  document.getElementById("editCardDesc").value = card.description || "";
+  if (document.getElementById("editCardImagesInput")) document.getElementById("editCardImagesInput").value = "";
+  const strip = document.getElementById("editCardPhotoPreviewStrip");
+  if (strip) {
+    const imgs = (Array.isArray(card.galleryUrls) && card.galleryUrls.length) ? card.galleryUrls : [card.imageUrl];
+    strip.innerHTML = imgs.filter(Boolean).map(u => `<img src="${resolveFileURL(u)}" alt="Current">`).join("");
+  }
+  document.getElementById("editCardModal")?.classList.remove("hidden");
+}
+
+function closeEditCardModal() {
+  document.getElementById("editCardModal")?.classList.add("hidden");
+  editingCardId = null;
+}
+
+async function saveEditCard() {
+  if (!editingCardId) return;
+  const id = editingCardId;
+  return Core()?.runExclusive(`admin:editCard:${id}`, async () => {
+    const btn = document.getElementById("saveEditCardBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Saving..."; }
+    try {
+      const fd = new FormData();
+      fd.append("title", document.getElementById("editCardTitle").value.trim());
+      fd.append("code", document.getElementById("editCardCode").value.trim());
+      fd.append("actualSize", document.getElementById("editCardSize").value.trim());
+      fd.append("paperFinish", document.getElementById("editCardFinish").value.trim());
+      fd.append("price", document.getElementById("editCardPrice").value);
+      fd.append("priceUnit", document.getElementById("editCardUnit").value);
+      fd.append("minOrderQty", document.getElementById("editCardMinQty").value);
+      fd.append("stock", document.getElementById("editCardStock").value);
+      fd.append("description", document.getElementById("editCardDesc").value.trim());
+      const files = Array.from(document.getElementById("editCardImagesInput")?.files || []);
+      files.slice(0, 6).forEach(f => fd.append("cardImages", f));
+
+      const res = await fetch(`${API}/cards/${id}`, {
+        method: "PUT",
+        headers: authHeaders(),
+        body: fd
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast("Marriage card updated");
+        closeEditCardModal();
+        loadAdminCards(true);
+      } else {
+        showToast(data.message || "Update failed");
+      }
+    } catch {
+      showToast("Network error updating card");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Save Card"; }
+    }
+  });
+}
+
+function deleteAdminCard(id) {
+  const card = allAdminCards.find(c => c._id === id);
+  openConfirmDeleteModal({
+    type: "card",
+    id,
+    modalTitle: "Delete Shaadi Card",
+    itemName: card?.title || "this Shaadi card",
+    buttonText: "Delete Card"
+  });
+}
+
+function showToast(msg) {
+  let toast = document.getElementById("adminToast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "adminToast";
+    toast.style.cssText = `
+      position:fixed;bottom:24px;right:24px;background:var(--surface-elev,#1E2030);color:var(--ink,#F4F4F9);
+      padding:12px 18px;border-radius:12px;font-weight:600;font-size:13.5px;
+      z-index:9999;box-shadow:0 14px 32px rgba(0,0,0,.45);border:1px solid var(--brand-border,#6366F1);
+      transition:transform .28s ease,opacity .28s ease;transform:translateY(40px);opacity:0;
+    `;
+    document.body.appendChild(toast);
+  }
+  toast.textContent = msg;
+  toast.style.transform = "translateY(0)";
+  toast.style.opacity   = "1";
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => {
+    toast.style.transform = "translateY(40px)";
+    toast.style.opacity   = "0";
+  }, 3000);
 }

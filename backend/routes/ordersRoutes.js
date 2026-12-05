@@ -7,32 +7,36 @@ const adminMiddleware = require("../middleware/adminMiddleware");
 
 const {
     createOrder,
+    createCardOrder,
     getUserOrders,
     getAllOrders,
     updateOrderStatus,
     downloadInvoice,
+    queueInvoice,
+    queueOrdersExport,
     uploadFinalWork,
-    getPublicStats          /* ← new */
+    getPublicStats
 } = require("../controllers/orderController");
 
 const Order = require("../models/Order");
-const ActivityLog = require("../models/ActivityLog");
-const User = require("../models/User");
 
-/* ─────────────────────────────────────────────────────
-   PUBLIC STATS — no auth required
-   Used by landing page hero counters.
-   Must be declared BEFORE the "/:id" style routes so
-   Express does not mistake "stats" for an order ID.
-   ───────────────────────────────────────────────────── */
+/* PUBLIC STATS — no auth required - Used by landing page hero counters. - Must be declared BEFORE the "/:id" style routes so - Express does not mistake "stats" for an order ID. */
 router.get("/stats", getPublicStats);
 
-/* Order Creation */
+/* Order Creation (up to 25 documents per application) */
 router.post(
     "/create",
     authMiddleware,
-    upload.array("documents", 5),
+    upload.array("documents", 25),
     createOrder
+);
+
+/* Direct Marriage Card Order (with optional reference files) */
+router.post(
+    "/create-card",
+    authMiddleware,
+    upload.array("documents", 10),
+    createCardOrder
 );
 
 /* User Order List */
@@ -65,12 +69,27 @@ router.get(
     downloadInvoice
 );
 
-/* Admin: Upload Final Work */
+/* Invoice Queue — Async Background PDF Generation */
+router.post(
+    "/invoice/:id/queue",
+    authMiddleware,
+    queueInvoice
+);
+
+/* Admin: Export Orders CSV via Background Queue */
+router.post(
+    "/export/queue",
+    authMiddleware,
+    adminMiddleware,
+    queueOrdersExport
+);
+
+/* Admin: Upload Final Work (up to 25 files) */
 router.post(
     "/upload-work/:id",
     authMiddleware,
     adminMiddleware,
-    upload.single("workFile"),
+    upload.array("workFile", 25),
     uploadFinalWork
 );
 
@@ -82,14 +101,20 @@ router.put(
     async (req, res) => {
         try {
             const { timelineStage } = req.body;
+            const existingOrder = await Order.findById(req.params.id)
+                .select("orderType service cardOrderDetails")
+                .lean();
 
-            const validStages = [
-                "Order Placed",
-                "Documents Verified",
-                "Processing",
-                "Ready for Delivery",
-                "Completed"
-            ];
+            if (!existingOrder) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Order not found"
+                });
+            }
+
+            const isCardOrder = existingOrder.orderType === "marriage-card" ||
+                (!existingOrder.service && Boolean(existingOrder.cardOrderDetails?.cardTitle));
+            const validStages = isCardOrder ? Order.CARD_TIMELINE_STAGES : Order.TIMELINE_STAGES;
 
             if (!validStages.includes(timelineStage)) {
                 return res.status(400).json({
@@ -119,45 +144,10 @@ router.put(
                 });
             }
 
-            /* Log Admin Activity */
-            const admin = await User.findById(req.user.id);
-            await ActivityLog.create({
-                admin: req.user.id,
-                adminName: admin?.name || "Admin",
-                action: `Updated order timeline to "${timelineStage}" for ${order.service?.name || "order"}`,
-                category: "timeline"
-            });
-
             res.json({ success: true, order });
 
         } catch (err) {
             console.error("Timeline update error:", err);
-            res.status(500).json({ success: false, message: "Server error" });
-        }
-    }
-);
-
-/* Admin: Activity Logs */
-router.get(
-    "/activity-logs",
-    authMiddleware,
-    adminMiddleware,
-    async (req, res) => {
-        try {
-            const { search } = req.query;
-            let filter = {};
-
-            if (search) {
-                filter.action = { $regex: search, $options: "i" };
-            }
-
-            const logs = await ActivityLog.find(filter)
-                .sort({ createdAt: -1 })
-                .limit(100);
-
-            res.json({ success: true, logs });
-        } catch (err) {
-            console.error("Activity log fetch error:", err);
             res.status(500).json({ success: false, message: "Server error" });
         }
     }

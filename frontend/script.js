@@ -1,17 +1,22 @@
-/* ============================================================
-   Verma Enterprises — Main Script
-   ============================================================ */
+/* Verma Enterprises — Main Customer Application (script.js) - Layout-matched Skeleton Screens (Zero blocking splash screen) - Deduplicated API requests & double-submit action locks via VECore - Debounced Search & Autocomplete synced across Navbar + Services Catalog - Background Task Queue for slow Invoice PDF generation (with fallback) - WebP / AVIF Cloudinary image URL optimization */
 
 "use strict";
 
-/* ─── CONSTANTS ──────────────────────────────────────────── */
-const API = "https://verma-enterprises.onrender.com/api";
-const BACKEND = "https://verma-enterprises.onrender.com";
+let BACKEND = "https://verma-enterprises.onrender.com";
+let API = `${BACKEND}/api`;
 
 const TIMELINE_STAGES = [
   "Order Placed",
   "Documents Verified",
   "Processing",
+  "Ready for Delivery",
+  "Completed"
+];
+
+const CARD_TIMELINE_STAGES = [
+  "Order Placed",
+  "Design Proof",
+  "Printing",
   "Ready for Delivery",
   "Completed"
 ];
@@ -24,28 +29,28 @@ const SERVICE_CATEGORIES = [
   "Pension & Welfare Services"
 ];
 
-/* ─── MUTABLE STATE ──────────────────────────────────────── */
-let currentServiceId      = null;
-let allUserServices       = [];
-let activeUserCategory    = "all";
+/* STATE */
+let currentServiceId = null;
+let allUserServices = [];
+let activeUserCategory = "all";
 let searchSuggestionIndex = -1;
-let suggestionTimer       = null;
-let selectedFiles         = [];
-let pendingServiceId      = null;
-let isMobileNavOpen       = false;
-let liveTrackingTimer     = null;   // setInterval handle for auto-refresh
-let inactivityTimer       = null;   // auto-logout on idle
-const INACTIVITY_LIMIT    = 30 * 60 * 1000; // 30 minutes ms
+let selectedFiles = [];
+let pendingServiceId = null;
+let isMobileNavOpen = false;
+let liveTrackingTimer = null;
+let inactivityTimer = null;
+let userSessionGuard = null;
+let _heroStatsFetched = false;
+const INACTIVITY_LIMIT = 30 * 60 * 1000;
+const POLL_INTERVAL = 15000;
 
-/* ============================================================
-   INIT
-   ============================================================ */
+// Safe fallback reference to core helpers
+const Core = () => window.VECore;
+
+// Initialize app state and restore active session on reload
 document.addEventListener("DOMContentLoaded", initApp);
 
-function initApp() {
-  injectBaseStyles();
-
-  // Intercept all navbar anchor clicks — prevent hard reload
+async function initApp() {
   document.querySelectorAll(".nav-links a, .mobile-nav-drawer a").forEach(a => {
     a.addEventListener("click", e => {
       e.preventDefault();
@@ -55,336 +60,74 @@ function initApp() {
     });
   });
 
-  // Close profile menus on outside click
   document.addEventListener("click", handleOutsideClick);
-
-  // Sticky navbar on scroll
-  window.addEventListener("scroll", handleNavbarScroll);
-
-  // History guard
-  window.history.pushState(null, null, window.location.href);
-  window.onpopstate = () => { if (!getToken()) location.replace("index.html"); };
-
-  window.addEventListener("pagehide", e => {
-
-      const isNavigatingInsideProject =
-
-          document.activeElement?.tagName === "A";
-
-      if (
-          !e.persisted &&
-          !isNavigatingInsideProject
-      ) {
-
-          // keep session alive during internal navigation
-
-      }
-
+  window.addEventListener("scroll", handleNavbarScroll, { passive: true });
+  window.addEventListener("popstate", handleUserPopState);
+  window.addEventListener("pageshow", e => {
+    if (e.persisted && !getToken()) {
+      silentLogout();
+      showPublicSite(true);
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !el("mainPage")?.classList.contains("hidden") && getToken()) {
+      silentRefreshOrders();
+    }
   });
 
-  // ── Inactivity auto-logout (30 min) ───────────────────────
-  ["mousemove","mousedown","keydown","touchstart","scroll","click"].forEach(ev =>
-    document.addEventListener(ev, resetInactivityTimer, { passive: true })
-  );
+  /* Enter key on login / register forms */
+  el("loginPassword")?.addEventListener("keydown", e => { if (e.key === "Enter") login(); });
+  el("signupPassword")?.addEventListener("keydown", e => { if (e.key === "Enter") register(); });
 
-  // ── WhatsApp Support button ────────────────────────────────
   injectWhatsAppButton();
+  initBackToTop();
+  initStatCounters();
+  Core()?.applySavedTheme("ve-theme");
 
-  // Boot
-  runPageLoader(() => {
-    const token = getToken();
-    if (token) {
-      enterSite();
-    } else {
-      showPublicSite();
-      loadServices();
+  /* Show service skeletons immediately & detect local backend (:5000) vs Render */
+  showSkeleton("services", 6, "service");
+  if (Core()?.detectBackendOrigin) {
+    const origin = await Core().detectBackendOrigin();
+    if (origin) { BACKEND = origin; API = `${origin}/api`; }
+  }
+
+  const isGuestPreview = new URLSearchParams(window.location.search).get("guest") === "1";
+  const token = getToken();
+  loadMarriageCards();
+  if (token && !isGuestPreview) {
+    const tokenUser = decodeToken(token);
+    if (tokenUser?.role === "admin") {
+      location.href = "admin.html";
+      return;
     }
-  });
+    enterSite();
+  } else {
+    showPublicSite();
+    loadServices();
+  }
 }
 
-/* ============================================================
-   INJECTED STYLES
-   Auth input fix + dashboard layout overrides (no sidebar)
-   ============================================================ */
-function injectBaseStyles() {
-  if (document.getElementById("veBaseStyles")) return;
-  const s = document.createElement("style");
-  s.id = "veBaseStyles";
-  s.textContent = `
-    /* ── Auth field upgrade ─────────────────── */
-    .auth-field-wrap {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      background: rgba(255,255,255,0.07);
-      border: 1.5px solid rgba(255,255,255,0.13);
-      border-radius: 12px;
-      padding: 12px 16px;
-      margin-bottom: 14px;
-      transition: border-color .2s, background .2s;
-    }
-    .auth-field-wrap:focus-within {
-      border-color: rgba(255,165,0,.7);
-      background: rgba(255,255,255,0.10);
-    }
-    .auth-field-wrap input {
-      flex: 1;
-      background: transparent;
-      border: none;
-      outline: none;
-      color: #fff;
-      font-size: 15px;
-      font-family: inherit;
-      caret-color: orange;
-    }
-    .auth-field-wrap input::placeholder { color: rgba(255,255,255,.38); }
-    .auth-field-icon { font-size: 18px; flex-shrink: 0; user-select: none; }
-    .auth-eye { cursor: pointer; font-size: 17px; flex-shrink: 0; opacity: .5; transition: opacity .2s; }
-    .auth-eye:hover { opacity: 1; }
-
-    /* ── Dashboard: no sidebar, full-width layout ── */
-    .dashboard { display: flex; flex-direction: column; min-height: 100vh; }
-    .dashboard .topbar {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 14px 28px; position: sticky; top: 0; z-index: 200;
-      background: rgba(10,10,15,.96); backdrop-filter: blur(12px);
-      border-bottom: 1px solid rgba(255,255,255,.07);
-    }
-    .dashboard .topbar h2 { font-size: 20px; font-weight: 700; color: #e8a000; letter-spacing: .5px; }
-    /* Hide the old hamburger — no sidebar */
-    .dashboard .menu-btn { display: none !important; }
-    /* Hide the old sidebar + overlay */
-    #sidebar, #overlay { display: none !important; }
-
-    /* ── Dash welcome bar with inline nav buttons ── */
-    .dash-welcome-bar {
-      display: flex; align-items: center; justify-content: space-between;
-      flex-wrap: wrap; gap: 12px; margin-bottom: 24px;
-    }
-    .dash-nav-btns { display: flex; gap: 10px; flex-wrap: wrap; }
-    .dash-nav-btn {
-      padding: 9px 20px; border-radius: 10px; border: 1.5px solid rgba(255,255,255,.15);
-      background: rgba(255,255,255,.06); color: #fff; font-size: 13px; font-weight: 600;
-      cursor: pointer; transition: background .2s, border-color .2s;
-    }
-    .dash-nav-btn:hover { background: rgba(255,255,255,.13); border-color: rgba(255,165,0,.5); }
-    .dash-nav-btn.active { background: rgba(255,165,0,.18); border-color: #e8a000; color: #e8a000; }
-
-    /* ── Live tracking pulse indicator ── */
-    .live-dot {
-      display: inline-block; width: 8px; height: 8px; border-radius: 50%;
-      background: #22c55e; margin-right: 6px;
-      animation: livePulse 1.6s ease-in-out infinite;
-    }
-    @keyframes livePulse {
-      0%,100% { opacity: 1; transform: scale(1); }
-      50%      { opacity: .4; transform: scale(1.4); }
-    }
-
-    /* ── File rows ─────────────────────────────── */
-    .file-row {
-      display: flex; align-items: center; gap: 12px; padding: 10px 14px;
-      background: rgba(255,255,255,.06); border-radius: 10px; margin-top: 10px;
-      border: 1px solid rgba(255,255,255,.1); transition: background .2s;
-    }
-    .file-row:hover { background: rgba(255,255,255,.1); }
-    .file-row-icon { font-size: 24px; flex-shrink: 0; }
-    .file-row-info { flex: 1; min-width: 0; }
-    .file-row-name { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .file-row-size { font-size: 11px; opacity: .6; }
-    .file-row-delete {
-      background: rgba(239,68,68,.15); color: #ef4444; border: none;
-      border-radius: 50%; width: 28px; height: 28px; cursor: pointer; font-size: 14px;
-      display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background .2s;
-    }
-    .file-row-delete:hover { background: rgba(239,68,68,.35); }
-    .file-drop-zone.dragging { border-color: #e8a000; background: rgba(232,160,0,.08); }
-
-    /* ── Toast ──────────────────────────────────── */
-    @keyframes toastIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
-
-    /* ── Skeleton shimmer ───────────────────────── */
-    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-
-    /* ── Page loader fade ───────────────────────── */
-    #pageLoader.fade-out { opacity: 0; transition: opacity .5s; }
-
-    /* ── WhatsApp fixed button ──────────────────── */
-    #whatsappBtn {
-      position: fixed;
-      bottom: 28px;
-      right: 28px;
-      z-index: 9000;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 56px;
-      height: 56px;
-      padding: 0;
-      gap: 0;
-      border-radius: 999px;
-      background: linear-gradient(135deg, #25d366 0%, #128c7e 100%);
-      color: #fff;
-      text-decoration: none;
-      box-shadow: 0 6px 24px rgba(37,211,102,.5);
-      overflow: hidden;
-      white-space: nowrap;
-      transition: width .4s cubic-bezier(.34,1.3,.64,1), gap .3s ease,
-                  padding .3s ease, box-shadow .3s ease, transform .2s ease;
-    }
-    #whatsappBtn:hover {
-      width: 218px;
-      gap: 10px;
-      padding: 0 20px 0 16px;
-      justify-content: flex-start;
-      box-shadow: 0 10px 36px rgba(37,211,102,.6);
-      transform: translateY(-2px);
-    }
-    #whatsappBtn:active { transform: scale(.96); }
-    #whatsappBtn .wa-icon {
-      width: 26px; height: 26px;
-      flex-shrink: 0; min-width: 26px; display: block;
-    }
-    #whatsappBtn .wa-label {
-      font-size: 14px; font-weight: 700;
-      font-family: 'DM Sans', sans-serif;
-      max-width: 0; overflow: hidden; opacity: 0;
-      transition: max-width .35s ease .05s, opacity .25s ease .1s;
-    }
-    #whatsappBtn:hover .wa-label { max-width: 160px; opacity: 1; }
-
-    /* ── Official charge row ────────────────────── */
-    .official-charge-row {
-      background: rgba(99,102,241,.08);
-      border: 1px solid rgba(99,102,241,.22);
-      border-radius: 8px;
-      padding: 10px 14px !important;
-      margin: 2px 0;
-    }
-    .official-charge-tag {
-      display: inline-block;
-      margin-left: 8px;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: .4px;
-      text-transform: uppercase;
-      background: rgba(99,102,241,.2);
-      color: #a5b4fc;
-      border: 1px solid rgba(99,102,241,.35);
-      border-radius: 4px;
-      padding: 2px 6px;
-      vertical-align: middle;
-    }
-
-    /* ── Hero CTA swap (logged-in) ──────────────── */
-    .hero-cta-secondary.logged-in-cta {
-      background: linear-gradient(135deg, rgba(255,165,0,.18), rgba(255,165,0,.08));
-      border: 1.5px solid rgba(255,165,0,.6);
-      color: #f5a623;
-      font-weight: 700;
-    }
-    .hero-cta-secondary.logged-in-cta:hover {
-      background: rgba(255,165,0,.25);
-    }
-  `;
-  document.head.appendChild(s);
-}
-
-/* ============================================================
-   WHATSAPP SUPPORT BUTTON
-   ============================================================ */
-function injectWhatsAppButton() {
-  if (document.getElementById("whatsappBtn")) return;
-  const btn = document.createElement("a");
-  btn.id   = "whatsappBtn";
-  btn.href = "https://wa.me/919546853220?text=Hello%2C%20I%20need%20support%20with%20Verma%20Enterprises%20services.";
-  btn.target = "_blank";
-  btn.rel    = "noopener noreferrer";
-  btn.setAttribute("aria-label", "WhatsApp Support");
-  btn.innerHTML = `
-    <svg class="wa-icon" viewBox="0 0 32 32" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-      <path d="M16 2C8.268 2 2 8.268 2 16c0 2.4.638 4.644 1.752 6.588L2 30l7.608-1.732A13.94 13.94 0 0 0 16 30c7.732 0 14-6.268 14-14S23.732 2 16 2zm0 25.5a11.44 11.44 0 0 1-5.822-1.588l-.416-.248-4.316.98 1.02-4.194-.272-.43A11.44 11.44 0 0 1 4.5 16C4.5 9.596 9.596 4.5 16 4.5S27.5 9.596 27.5 16 22.404 27.5 16 27.5z"/>
-      <path d="M22.1 19.16c-.33-.166-1.952-.964-2.254-1.074-.302-.11-.522-.166-.742.166-.22.33-.852 1.074-1.044 1.294-.192.22-.384.248-.714.082-.33-.166-1.394-.514-2.656-1.64-.982-.876-1.644-1.958-1.836-2.288-.192-.33-.02-.508.144-.674.148-.148.33-.386.496-.578.166-.194.22-.33.33-.552.11-.22.056-.414-.028-.58-.082-.166-.742-1.79-1.016-2.452-.268-.644-.542-.556-.742-.566-.192-.01-.414-.012-.634-.012-.22 0-.578.082-.88.414-.302.33-1.154 1.128-1.154 2.752s1.182 3.192 1.346 3.412c.166.22 2.328 3.556 5.642 4.988.788.34 1.402.544 1.882.696.79.252 1.51.216 2.078.13.634-.094 1.952-.798 2.228-1.57.276-.77.276-1.43.192-1.57-.082-.138-.302-.22-.632-.386z"/>
-    </svg>
-    <span class="wa-label">WhatsApp Support</span>
-  `;
-  document.body.appendChild(btn);
-}
-
-/* ============================================================
-   AUTO-LOGOUT — browser close + inactivity
-   ============================================================ */
-
-/** Clears session without redirecting (used in unload events) */
-function silentLogout() {
-  stopLiveTracking();
-  stopInactivityTimer();
-  sessionStorage.removeItem("token");
-}
-
-/** Full logout with redirect */
-function logout() {
-  silentLogout();
-  location.href = "index.html";
-}
-
-function resetInactivityTimer() {
-  if (!getToken()) return; // only relevant when logged in
-  stopInactivityTimer();
-  inactivityTimer = setTimeout(() => {
-    toast("You were logged out due to inactivity.", "warn");
-    setTimeout(logout, 1800); // give toast 1.8 s to show
-  }, INACTIVITY_LIMIT);
-}
-
-function stopInactivityTimer() {
-  if (inactivityTimer) { clearTimeout(inactivityTimer); inactivityTimer = null; }
-}
-
-/* ============================================================
-   PAGE LOADER
-   ============================================================ */
-function runPageLoader(callback) {
-  const loader = document.getElementById("pageLoader");
-  const bar    = document.getElementById("loaderBar");
-  const msg    = document.getElementById("loaderMsg");
-  if (!loader) { callback(); return; }
-
-  const messages = ["Loading services...", "Preparing your panel...", "Almost ready..."];
-  let progress = 0, msgIdx = 0;
-
-  const tick = setInterval(() => {
-    progress += Math.random() * 22 + 8;
-    if (bar) bar.style.width = Math.min(progress, 93) + "%";
-    msgIdx = Math.min(msgIdx + 1, messages.length - 1);
-    if (msg) msg.textContent = messages[msgIdx];
-    if (progress >= 93) clearInterval(tick);
-  }, 350);
-
-  const finish = () => {
-    clearInterval(tick);
-    if (bar) bar.style.width = "100%";
-    setTimeout(() => {
-      loader.classList.add("fade-out");
-      setTimeout(() => { loader.style.display = "none"; callback(); }, 500);
-    }, 300);
-  };
-
-  window.addEventListener("load", finish, { once: true });
-  setTimeout(finish, 3200); // hard fallback
-}
-
-/* ============================================================
-   UTILITIES
-   ============================================================ */
+/* UTILITIES */
 const el = id => document.getElementById(id);
-const getToken      = ()  => sessionStorage.getItem("token");
-const authHeaders   = ()  => ({ Authorization: getToken() });
-const jsonHeaders   = ()  => ({ "Content-Type": "application/json" });
+const getToken = () => sessionStorage.getItem("token");
+const authHeaders = () => ({ Authorization: getToken() });
+const jsonHeaders = () => ({ "Content-Type": "application/json" });
+
+function escHtml(str) {
+  return String(str ?? "").replace(/[&<>"']/g, m => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+  }[m]));
+}
 
 function decodeToken(token) {
   try { return JSON.parse(atob(token.split(".")[1])); }
   catch { return null; }
+}
+
+function resolveMediaURL(path, width = 800) {
+  if (!path) return "";
+  const full = path.startsWith("http") ? path : `${BACKEND}/${path}`;
+  return Core() ? Core().optimizeImageUrl(full, width) : full;
 }
 
 function toast(message, type = "info") {
@@ -392,101 +135,92 @@ function toast(message, type = "info") {
   if (!c) {
     c = document.createElement("div");
     c.id = "toastContainer";
-    c.style.cssText = "position:fixed;top:20px;right:20px;z-index:99999;display:flex;flex-direction:column;gap:10px;pointer-events:none;";
+    c.style.cssText = "position:fixed;top:20px;right:20px;z-index:99999;display:flex;flex-direction:column;gap:8px;pointer-events:none;";
     document.body.appendChild(c);
   }
-  const colors = { info: "#4361ee", success: "#22c55e", error: "#ef4444", warn: "#f59e0b" };
+  const palette = {
+    info: { bg: "#0F172A", border: "#334155" },
+    success: { bg: "#0F766E", border: "#0D9488" },
+    error: { bg: "#B91C1C", border: "#DC2626" },
+    warn: { bg: "#B45309", border: "#D97706" }
+  };
+  const pal = palette[type] || palette.info;
   const t = document.createElement("div");
-  t.style.cssText = `background:${colors[type]||colors.info};color:#fff;padding:13px 20px;
-    border-radius:12px;font-size:14px;font-weight:500;
-    box-shadow:0 8px 24px rgba(0,0,0,.3);min-width:230px;max-width:320px;
-    animation:toastIn .3s ease;`;
+  t.style.cssText = `background:${pal.bg};border:1px solid ${pal.border};color:#fff;padding:12px 18px;
+    border-radius:12px;font-size:13.5px;font-weight:600;box-shadow:0 12px 28px rgba(15,23,42,.22);
+    min-width:220px;max-width:340px;transition:opacity .3s,transform .3s;`;
   t.textContent = message;
   c.appendChild(t);
-  setTimeout(() => { t.style.cssText += "opacity:0;transition:opacity .4s;"; setTimeout(() => t.remove(), 400); }, 3400);
+  setTimeout(() => {
+    t.style.opacity = "0";
+    t.style.transform = "translateY(-6px)";
+    setTimeout(() => t.remove(), 320);
+  }, 3200);
 }
+window.toast = toast;
 
 function setBtnLoading(btn, loading, originalText) {
   if (!btn) return;
   if (loading) {
     btn.disabled = true;
     btn.dataset.orig = btn.textContent;
-    btn.textContent  = "Please wait...";
-    btn.style.opacity = "0.7";
+    btn.textContent = "Please wait...";
+    btn.style.opacity = "0.75";
   } else {
     btn.disabled = false;
-    btn.textContent  = originalText || btn.dataset.orig || "Submit";
+    btn.textContent = originalText || btn.dataset.orig || "Submit";
     btn.style.opacity = "";
   }
 }
 
-function showSkeleton(containerId, count = 4) {
+/* LAYOUT-MATCHED SKELETON SCREENS */
+function showSkeleton(containerId, count = 6, variant = "service") {
   const c = el(containerId);
   if (!c) return;
-  c.innerHTML = Array.from({ length: count }, () =>
-    `<div style="background:linear-gradient(90deg,rgba(255,255,255,.05) 25%,rgba(255,255,255,.1) 50%,rgba(255,255,255,.05) 75%);
-      background-size:200% 100%;animation:shimmer 1.4s infinite;min-height:110px;border-radius:16px;"></div>`
-  ).join("");
+  if (variant === "order") {
+    c.innerHTML = Array.from({ length: count }, () => `
+      <div class="skel-service-card">
+        <div class="skel skel-row-title"></div>
+        <div class="skel skel-row-sub"></div>
+        <div class="skel" style="height:24px;width:90px;border-radius:999px;"></div>
+        <div class="skel" style="height:36px;width:100%;margin-top:4px;"></div>
+      </div>`).join("");
+    return;
+  }
+  c.innerHTML = Array.from({ length: count }, () => `
+    <div class="skel-service-card">
+      <div style="display:flex;justify-content:space-between;gap:12px;">
+        <div class="skel skel-row-title"></div>
+        <div class="skel" style="height:22px;width:72px;border-radius:999px;"></div>
+      </div>
+      <div class="skel-row-foot">
+        <div class="skel skel-price"></div>
+        <div class="skel skel-btn"></div>
+      </div>
+    </div>`).join("");
 }
 
-/* ============================================================
-   LAYOUT VISIBILITY
-   ============================================================ */
-/* first-show guard — fetch stats only once per session */
-let _heroStatsFetched = false;
-
-function showPublicSite() {
-  const pub  = el("publicSite");
-  const dash = el("mainPage");
-
-  /* Page transition: exit dashboard → enter public */
-  if (dash && !dash.classList.contains("hidden")) {
-    dash.classList.add("page-exit");
-    setTimeout(() => {
-      dash.classList.add("hidden");
-      dash.classList.remove("page-exit");
-      if (pub) {
-        pub.classList.remove("hidden");
-        pub.classList.add("page-enter");
-        setTimeout(() => pub.classList.remove("page-enter"), 400);
-      }
-    }, 300);
-  } else {
-    pub?.classList.remove("hidden");
-  }
-
-  /* Fetch live completed count the very first time public site shows */
+/* LAYOUT VISIBILITY & NAVIGATION */
+function showPublicSite(fromPopState = false) {
+  el("mainPage")?.classList.add("hidden");
+  el("publicSite")?.classList.remove("hidden");
   if (!_heroStatsFetched) {
     _heroStatsFetched = true;
     fetchHeroStats();
   }
-
   stopLiveTracking();
+  if (getToken()) {
+    sessionStorage.setItem("ve_user_view", "public");
+    if (!fromPopState && history.state?.veAuthed && history.state?.view !== "public") {
+      history.pushState({ veAuthed: true, view: "public" }, "", window.location.pathname + window.location.search);
+    }
+  }
 }
 
 function showDashboard() {
-  const pub  = el("publicSite");
-  const dash = el("mainPage");
-
-  /* Page transition: exit public → enter dashboard */
-  if (pub && !pub.classList.contains("hidden")) {
-    pub.classList.add("page-exit");
-    setTimeout(() => {
-      pub.classList.add("hidden");
-      pub.classList.remove("page-exit");
-      if (dash) {
-        dash.classList.remove("hidden");
-        dash.classList.add("page-enter");
-        el("ordersSection")?.classList.remove("hidden");
-        renderDashTopbar();
-        setTimeout(() => dash.classList.remove("page-enter"), 400);
-      }
-    }, 300);
-  } else {
-    dash?.classList.remove("hidden");
-    el("ordersSection")?.classList.remove("hidden");
-    renderDashTopbar();
-  }
+  el("publicSite")?.classList.add("hidden");
+  el("mainPage")?.classList.remove("hidden");
+  el("ordersSection")?.classList.remove("hidden");
 }
 
 function backToPublic() {
@@ -494,64 +228,203 @@ function backToPublic() {
   closeAllMenus();
 }
 
-function switchToDashboard() {
+function switchToDashboard(fromPopState = false) {
   if (!getToken()) { openLoginModal(); return; }
   showDashboard();
+  sessionStorage.setItem("ve_user_view", "dashboard");
+  if (!fromPopState && history.state?.view !== "dashboard") {
+    history.pushState({ veAuthed: true, view: "dashboard" }, "", window.location.pathname + window.location.search);
+  }
   loadUserOrders();
   startLiveTracking();
   closeAllMenus();
 }
 
-/* ============================================================
-   NAVBAR HELPERS
-   ============================================================ */
+function toggleSiteTheme() {
+  if (Core()) Core().toggleTheme("ve-theme");
+}
+window.toggleSiteTheme = toggleSiteTheme;
+
 function handleNavbarScroll() {
-  const nav = el("mainNavbar");
-  if (nav) nav.style.background = window.scrollY > 40 ? "rgba(10,10,15,.97)" : "";
+  el("mainNavbar")?.classList.toggle("scrolled", window.scrollY > 20);
 }
 
-/* Smooth scroll — used by nav links (href default prevented in initApp) */
-function smoothNav(sectionId) {
+function smoothNav(sectionId, fromPopState = false) {
+  if (getToken() && !fromPopState && history.state?.veAuthed) {
+    history.pushState({ veAuthed: true, view: "public", section: sectionId }, "", window.location.pathname + window.location.search);
+  }
+  if (sectionId === "heroSection" && el("heroSection")?.classList.contains("hidden")) {
+    if (!el("publicSite")?.classList.contains("hidden")) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      showPublicSite(fromPopState);
+      setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 60);
+    }
+    return;
+  }
   const section = el(sectionId);
   if (!section) return;
-  // If dashboard is showing, switch back to public first then scroll
   if (!el("publicSite")?.classList.contains("hidden")) {
     section.scrollIntoView({ behavior: "smooth", block: "start" });
   } else {
-    showPublicSite();
-    setTimeout(() => section.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+    showPublicSite(fromPopState);
+    setTimeout(() => section.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   }
 }
 
-/* ============================================================
-   MOBILE NAV
-   ============================================================ */
+function initUserHistoryGuard(initialView = "public") {
+  if (!getToken()) return;
+  if (!history.state || (!history.state.veAuthed && history.state.veGuard !== "logout_home")) {
+    history.replaceState({ veGuard: "logout_home" }, "", window.location.pathname + window.location.search);
+    history.pushState({ veAuthed: true, view: initialView }, "", window.location.pathname + window.location.search);
+  }
+}
+
+function handleUserPopState(event) {
+  if (!getToken()) return;
+  const st = event.state;
+  if (st && st.veAuthed) {
+    if (st.view === "dashboard") {
+      switchToDashboard(true);
+    } else {
+      showPublicSite(true);
+      if (st.section && st.section !== "heroSection") {
+        setTimeout(() => el(st.section)?.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    }
+    return;
+  }
+  // Backed past entry to Home -> clear active user session cleanly
+  silentLogout();
+  showPublicSite(true);
+  toast("Signed out on returning home.", "info");
+}
+
 function toggleMobileNav() {
   const drawer = el("mobileNavDrawer");
-  const btn    = el("mobileMenuBtn");
   if (!drawer) return;
   isMobileNavOpen = !isMobileNavOpen;
   drawer.classList.toggle("hidden", !isMobileNavOpen);
-  if (btn) btn.textContent = isMobileNavOpen ? "✕" : "☰";
 }
 
 function closeMobileNav() {
   isMobileNavOpen = false;
   el("mobileNavDrawer")?.classList.add("hidden");
-  const btn = el("mobileMenuBtn");
-  if (btn) btn.textContent = "☰";
 }
 
-/* ============================================================
-   LOGIN MODAL
-   ============================================================ */
+/* WHATSAPP & BACK TO TOP */
+function injectWhatsAppButton() {
+  if (el("whatsappBtn")) return;
+  const btn = document.createElement("a");
+  btn.id = "whatsappBtn";
+  btn.href = "https://wa.me/919546853220?text=Hello%2C%20I%20need%20support%20with%20Verma%20Enterprises%20services.";
+  btn.target = "_blank";
+  btn.rel = "noopener noreferrer";
+  btn.setAttribute("aria-label", "WhatsApp Support");
+  btn.innerHTML = `
+    <svg class="wa-icon" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+      <path d="M16 2C8.268 2 2 8.268 2 16c0 2.4.638 4.644 1.752 6.588L2 30l7.608-1.732A13.94 13.94 0 0 0 16 30c7.732 0 14-6.268 14-14S23.732 2 16 2zm0 25.5a11.44 11.44 0 0 1-5.822-1.588l-.416-.248-4.316.98 1.02-4.194-.272-.43A11.44 11.44 0 0 1 4.5 16C4.5 9.596 9.596 4.5 16 4.5S27.5 9.596 27.5 16 22.404 27.5 16 27.5z"/>
+      <path d="M22.1 19.16c-.33-.166-1.952-.964-2.254-1.074-.302-.11-.522-.166-.742.166-.22.33-.852 1.074-1.044 1.294-.192.22-.384.248-.714.082-.33-.166-1.394-.514-2.656-1.64-.982-.876-1.644-1.958-1.836-2.288-.192-.33-.02-.508.144-.674.148-.148.33-.386.496-.578.166-.194.22-.33.33-.552.11-.22.056-.414-.028-.58-.082-.166-.742-1.79-1.016-2.452-.268-.644-.542-.556-.742-.566-.192-.01-.414-.012-.634-.012-.22 0-.578.082-.88.414-.302.33-1.154 1.128-1.154 2.752s1.182 3.192 1.346 3.412c.166.22 2.328 3.556 5.642 4.988.788.34 1.402.544 1.882.696.79.252 1.51.216 2.078.13.634-.094 1.952-.798 2.228-1.57.276-.77.276-1.43.192-1.57-.082-.138-.302-.22-.632-.386z"/>
+    </svg>
+    <span class="wa-label">WhatsApp Support</span>`;
+  document.body.appendChild(btn);
+}
+
+function initBackToTop() {
+  if (el("backToTopBtn")) return;
+  const btn = document.createElement("button");
+  btn.id = "backToTopBtn";
+  btn.type = "button";
+  btn.innerHTML = "↑";
+  btn.setAttribute("aria-label", "Back to top");
+  btn.onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
+  document.body.appendChild(btn);
+
+  let ticking = false;
+  window.addEventListener("scroll", () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      btn.classList.toggle("btt-visible", window.scrollY > 400);
+      ticking = false;
+    });
+  }, { passive: true });
+}
+
+/* LOGOUT & INACTIVITY */
+function resetNavbarAuthState() {
+  el("navAuthBtn")?.classList.remove("hidden");
+  el("heroGetStartedBtn")?.classList.remove("hidden");
+  el("heroMyAppsBtn")?.classList.add("hidden");
+  el("navAvatar")?.classList.add("hidden");
+  el("navMyAppsBtn")?.remove();
+}
+
+function silentLogout() {
+  stopLiveTracking();
+  stopInactivityTimer();
+  sessionStorage.removeItem("token");
+  sessionStorage.removeItem("ve_user_view");
+  el("heroSection")?.classList.remove("hidden");
+  el("memberSessionStrip")?.classList.add("hidden");
+  resetNavbarAuthState();
+}
+
+function logout() {
+  silentLogout();
+  location.replace("index.html");
+}
+
+function resetInactivityTimer() {
+  if (!getToken()) return;
+  if (!userSessionGuard && Core()?.createSessionGuard) {
+    userSessionGuard = Core().createSessionGuard({
+      isAuthenticated: () => Boolean(getToken()),
+      timeoutMs: INACTIVITY_LIMIT,
+      warnSeconds: 30,
+      onLogout: (reason) => {
+        toast(reason === "timeout" ? "Signed out due to 30 minutes of inactivity." : "Signed out.", "warn");
+        setTimeout(logout, 600);
+      }
+    });
+    userSessionGuard.start();
+    return;
+  }
+  if (userSessionGuard) {
+    userSessionGuard.start();
+  }
+}
+
+function stopInactivityTimer() {
+  userSessionGuard?.stop();
+  if (inactivityTimer) { clearTimeout(inactivityTimer); inactivityTimer = null; }
+}
+
+/* AUTH MODALS (TABBED UI) */
+function switchAuthMode(mode = "login") {
+  const isReg = mode === "register";
+  el("authTabSignIn")?.classList.toggle("active", !isReg);
+  el("authTabRegister")?.classList.toggle("active", isReg);
+  el("authLoginPanel")?.classList.toggle("hidden", isReg);
+  el("authRegisterPanel")?.classList.toggle("hidden", !isReg);
+}
+function flip() {
+  const isLoginHidden = el("authLoginPanel")?.classList.contains("hidden");
+  switchAuthMode(isLoginHidden ? "login" : "register");
+}
+
 function openLoginModal(pendingId = null) {
   if (pendingId) pendingServiceId = pendingId;
+  resetLoginOtpStep();
+  switchAuthMode("login");
   el("authPage")?.classList.remove("hidden");
   document.body.style.overflow = "hidden";
 }
 
 function closeLoginModal() {
+  stopAdminOtpTimer();
   el("authPage")?.classList.add("hidden");
   document.body.style.overflow = "";
 }
@@ -563,28 +436,22 @@ function handleModalBackdropClick(event, modalId) {
     serviceModal: closeModal,
     profileModal: closeProfileModal,
     forgotBox: closeForgot,
-    adminForgotBox: closeAdminForgot
+    adminForgotBox: closeAdminForgot,
+    cardDetailModal: closeCardModal
   };
   map[modalId]?.();
 }
 
 function handleOutsideClick(e) {
-  // Nav avatar menu — close only when click is outside the avatar AND the menu
   const navAv = el("navAvatar");
-  const navM  = el("profileMenu");
-  if (navM && !navM.classList.contains("hidden")) {
-    if (!navAv?.contains(e.target) && !navM.contains(e.target)) {
-      navM.classList.add("hidden");
-    }
+  const navM = el("profileMenu");
+  if (navM && !navM.classList.contains("hidden") && !navAv?.contains(e.target) && !navM.contains(e.target)) {
+    navM.classList.add("hidden");
   }
-
-  // Dashboard avatar menu — close only when click is outside avatar text AND menu
-  const dashM  = el("dashProfileMenu");
+  const dashM = el("dashProfileMenu");
   const dashAv = el("avatarText");
-  if (dashM && !dashM.classList.contains("hidden")) {
-    if (!dashAv?.contains(e.target) && !dashM.contains(e.target)) {
-      dashM.classList.add("hidden");
-    }
+  if (dashM && !dashM.classList.contains("hidden") && !dashAv?.contains(e.target) && !dashM.contains(e.target)) {
+    dashM.classList.add("hidden");
   }
 }
 
@@ -593,260 +460,305 @@ function closeAllMenus() {
   el("dashProfileMenu")?.classList.add("hidden");
 }
 
-/* ============================================================
-   AUTH — FLIP CARD
-   ============================================================ */
-function flip() { el("authCard")?.classList.toggle("flip"); }
-
 function togglePass(inputId, iconEl) {
   const input = el(inputId);
   if (!input) return;
   input.type = input.type === "password" ? "text" : "password";
-  iconEl.style.opacity = input.type === "text" ? "1" : "0.5";
+  if (iconEl) iconEl.style.opacity = input.type === "text" ? "1" : "0.6";
 }
 
-/* ============================================================
-   REGISTER
-   ============================================================ */
 async function register() {
-  const name       = el("name")?.value.trim()             || "";
-  const identifier = el("signupIdentifier")?.value.trim() || "";
-  const password   = el("signupPassword")?.value          || "";
-  const btn        = document.querySelector(".auth-back .auth-btn");
+  const run = async () => {
+    const name = el("name")?.value.trim() || "";
+    const identifier = el("signupIdentifier")?.value.trim() || "";
+    const password = el("signupPassword")?.value || "";
+    const btn = document.querySelector("#authRegisterPanel .auth-btn");
 
-  if (!name || !identifier || !password) return toast("Please fill all fields ❌", "warn");
+    if (!name || !identifier || !password) return toast("Please fill all fields", "warn");
 
-  const isEmail  = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
-  const isMobile = /^[6-9]\d{9}$/.test(identifier);
-  if (!isEmail && !isMobile) return toast("Enter a valid email or 10-digit mobile number ❌", "warn");
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
+    const isMobile = /^[6-9]\d{9}$/.test(identifier);
+    if (!isEmail && !isMobile) return toast("Enter a valid email or 10-digit mobile number", "warn");
 
-  setBtnLoading(btn, true);
-  try {
-    const res  = await fetch(`${API}/auth/register`, {
-      method: "POST", headers: jsonHeaders(),
-      body: JSON.stringify({ name, identifier, password })
-    });
-    const data = await res.json();
-    if (data.success) { toast("Registered successfully ✅", "success"); flip(); }
-    else toast(data.message || "Registration failed ❌", "error");
-  } catch { toast("Network error ❌", "error"); }
-  finally { setBtnLoading(btn, false, "Register"); }
+    setBtnLoading(btn, true);
+    try {
+      const res = await fetch(`${API}/auth/register`, {
+        method: "POST", headers: jsonHeaders(),
+        body: JSON.stringify({ name, identifier, password })
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast("Account created. Please sign in.", "success");
+        switchAuthMode("login");
+      } else {
+        toast(data.message || "Registration failed", "error");
+      }
+    } catch { toast("Network error", "error"); }
+    finally { setBtnLoading(btn, false, "Create Account"); }
+  };
+
+  return Core() ? Core().runExclusive("auth:register", run) : run();
 }
 
-/* ============================================================
-   LOGIN
-   ============================================================ */
-async function login() {
-  const identifier = el("loginIdentifier")?.value.trim() || "";
-  const password   = el("loginPassword")?.value          || "";
-  const btn        = document.querySelector(".auth-front .auth-btn");
+let pendingAdminLogin = null;
+let adminOtpInterval = null;
 
-  if (!identifier || !password) return toast("Please fill all fields ❌", "warn");
+function stopAdminOtpTimer() {
+  if (adminOtpInterval) {
+    clearInterval(adminOtpInterval);
+    adminOtpInterval = null;
+  }
+}
 
-  setBtnLoading(btn, true);
-  try {
-    const res  = await fetch(`${API}/auth/login`, {
-      method: "POST", headers: jsonHeaders(),
-      body: JSON.stringify({ identifier, password })
-    });
-    const data = await res.json();
-    if (!data.success) return toast(data.message || "Login failed ❌", "error");
-
-    sessionStorage.setItem("token", data.token);
-    closeLoginModal();
-    enterSite();
-
-    // Resume pending apply if user was redirected to login
-    if (pendingServiceId) {
-      const sid = pendingServiceId;
-      pendingServiceId = null;
-      openService(sid, true);
+function startAdminOtpTimer(seconds = 120) {
+  stopAdminOtpTimer();
+  let remaining = Math.max(1, Number(seconds) || 120);
+  const timerEl = el("adminLoginOtpTimer");
+  const paint = () => {
+    if (!timerEl) return;
+    if (remaining <= 0) {
+      timerEl.textContent = "OTP expired — click Resend 7-Digit OTP";
+      timerEl.style.color = "#EF4444";
+      stopAdminOtpTimer();
+      return;
     }
-  } catch { toast("Network error ❌", "error"); }
-  finally { setBtnLoading(btn, false, "Sign In"); }
+    const mm = String(Math.floor(remaining / 60)).padStart(2, "0");
+    const ss = String(remaining % 60).padStart(2, "0");
+    timerEl.textContent = `Expires in ${mm}:${ss} · One-use only`;
+    timerEl.style.color = remaining <= 30 ? "#F59E0B" : "";
+  };
+  paint();
+  adminOtpInterval = setInterval(() => {
+    remaining -= 1;
+    paint();
+  }, 1000);
 }
 
-/* ============================================================
-   ENTER SITE  ← FIX: called both on login AND on page load
-   when token already exists — always updates navbar state
-   ============================================================ */
-function enterSite() {
+function resetLoginOtpStep() {
+  stopAdminOtpTimer();
+  pendingAdminLogin = null;
+  el("loginCredentialsStep")?.classList.remove("hidden");
+  el("adminLoginOtpStep")?.classList.add("hidden");
+  if (el("adminLoginOtp")) el("adminLoginOtp").value = "";
+}
+
+async function login(isResend = false) {
+  const run = async () => {
+    const identifier = isResend && pendingAdminLogin
+      ? pendingAdminLogin.identifier
+      : (el("loginIdentifier")?.value.trim() || "");
+    const password = isResend && pendingAdminLogin
+      ? pendingAdminLogin.password
+      : (el("loginPassword")?.value || "");
+    const btn = el("loginSubmitBtn") || document.querySelector("#authLoginPanel .auth-btn");
+
+    if (!identifier || !password) return toast("Please enter email/mobile and password", "warn");
+
+    if (!isResend) setBtnLoading(btn, true);
+    try {
+      const res = await fetch(`${API}/auth/login`, {
+        method: "POST", headers: jsonHeaders(),
+        body: JSON.stringify({ identifier, password })
+      });
+      const data = await res.json();
+      if (!data.success) {
+        return toast(data.message || "Invalid credentials", data.locked ? "error" : "warn");
+      }
+
+      /* Owner/Admin 2-Step 7-digit OTP Verification */
+      if (data.requiresOtp) {
+        pendingAdminLogin = { identifier: data.identifier || identifier, password };
+        el("loginCredentialsStep")?.classList.add("hidden");
+        el("adminLoginOtpStep")?.classList.remove("hidden");
+        if (el("adminLoginOtpHint")) {
+          el("adminLoginOtpHint").textContent = data.message || "Enter the 7-digit OTP sent to your admin email (valid 2 mins, one-use only).";
+        }
+        if (el("adminLoginOtp")) {
+          el("adminLoginOtp").value = "";
+          el("adminLoginOtp").focus();
+        }
+        startAdminOtpTimer(data.expiresInSeconds || 120);
+        toast(data.message || "7-digit owner OTP sent", "success");
+        return;
+      }
+
+      const u = decodeToken(data.token);
+      sessionStorage.setItem("token", data.token);
+      Core()?.invalidateCache("/auth/me");
+      Core()?.invalidateCache("/orders/");
+      if (window.location.search.includes("guest=1")) {
+        history.replaceState(null, "", window.location.pathname);
+      }
+
+      if (u?.role === "admin") {
+        sessionStorage.setItem("ve_post_login_anim", JSON.stringify({
+          role: "admin",
+          name: u.name || "Administrator",
+          ts: Date.now()
+        }));
+        closeLoginModal();
+        location.href = "admin.html";
+        return;
+      }
+
+      closeLoginModal();
+      enterSite(true);
+
+      if (pendingServiceId) {
+        const sid = pendingServiceId;
+        pendingServiceId = null;
+        openService(sid, true);
+      } else if (pendingCardOrderId) {
+        const cid = pendingCardOrderId;
+        pendingCardOrderId = null;
+        openCardModal(cid);
+      }
+    } catch { toast("Network error", "error"); }
+    finally { if (!isResend) setBtnLoading(btn, false, "Sign In"); }
+  };
+
+  return Core() ? Core().runExclusive("auth:login", run) : run();
+}
+
+async function resendAdminLoginOtp() {
+  if (!pendingAdminLogin) return resetLoginOtpStep();
+  return login(true);
+}
+
+async function verifyAdminLoginOtp() {
+  const run = async () => {
+    const otp = el("adminLoginOtp")?.value.trim() || "";
+    const btn = el("adminVerifyOtpBtn");
+
+    if (!pendingAdminLogin?.identifier) {
+      resetLoginOtpStep();
+      return toast("Session expired, enter credentials again", "warn");
+    }
+    if (!/^\d{7}$/.test(otp)) {
+      return toast("Enter a valid 7-digit OTP code", "warn");
+    }
+
+    setBtnLoading(btn, true);
+    try {
+      const res = await fetch(`${API}/auth/verify-admin-login-otp`, {
+        method: "POST",
+        headers: jsonHeaders(),
+        body: JSON.stringify({ identifier: pendingAdminLogin.identifier, otp })
+      });
+      const data = await res.json();
+      if (!data.success) {
+        toast(data.message || "Invalid or expired OTP", data.locked ? "error" : "warn");
+        if (data.locked) resetLoginOtpStep();
+        return;
+      }
+
+      const u = decodeToken(data.token);
+      sessionStorage.setItem("token", data.token);
+      Core()?.invalidateCache("/auth/me");
+      Core()?.invalidateCache("/orders/");
+      if (window.location.search.includes("guest=1")) {
+        history.replaceState(null, "", window.location.pathname);
+      }
+
+      stopAdminOtpTimer();
+      pendingAdminLogin = null;
+      sessionStorage.setItem("ve_post_login_anim", JSON.stringify({
+        role: "admin",
+        name: u?.name || "Administrator",
+        ts: Date.now()
+      }));
+      closeLoginModal();
+      location.href = "admin.html";
+    } catch {
+      toast("Network error", "error");
+    } finally {
+      setBtnLoading(btn, false, "Verify OTP & Sign In");
+    }
+  };
+
+  return Core() ? Core().runExclusive("auth:verifyAdminOtp", run) : run();
+}
+
+function enterSite(isFreshLogin = false) {
   const token = getToken();
   if (!token) return;
 
   const user = decodeToken(token);
   if (user?.role === "admin") { location.href = "admin.html"; return; }
 
-  // Always update navbar regardless of how we got here
+  /* Hide public hero once logged in and reveal member strip */
+  el("heroSection")?.classList.add("hidden");
+  el("memberSessionStrip")?.classList.remove("hidden");
+  if (el("memberWelcomeName")) {
+    el("memberWelcomeName").textContent = user?.name || "Member";
+  }
+
+  const savedView = isFreshLogin ? "public" : (sessionStorage.getItem("ve_user_view") || "public");
+  initUserHistoryGuard(savedView);
   updateNavbarAuthState(user);
-
-  // Start inactivity timer
   resetInactivityTimer();
-
-  // Load profile + services (public site stays visible)
-  showPublicSite();
+  if (savedView === "dashboard") {
+    switchToDashboard(true);
+  } else {
+    showPublicSite(true);
+  }
   loadServices();
   loadProfile();
+
+  if (isFreshLogin) {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    ["memberSessionStrip", "toolsSection", "servicesSection"].forEach((id, idx) => {
+      const target = el(id);
+      if (!target) return;
+      target.classList.remove("ve-workspace-reveal");
+      void target.offsetWidth;
+      target.style.animationDelay = `${idx * 70}ms`;
+      target.classList.add("ve-workspace-reveal");
+    });
+    Core()?.playLoginSuccessAnimation({ role: "user", name: user?.name || "Member" });
+  }
 }
 
-/**
- * Show avatar, hide Sign In button, set the avatar letter.
- * Called both after login and on DOMContentLoaded if token exists.
- */
 function updateNavbarAuthState(user) {
-  // 1. Hide Sign In button, show avatar
   el("navAuthBtn")?.classList.add("hidden");
+  el("heroGetStartedBtn")?.classList.add("hidden");
+  el("heroMyAppsBtn")?.classList.remove("hidden");
+
   const navAv = el("navAvatar");
   if (navAv) {
     navAv.classList.remove("hidden");
     const letter = ((user?.name || "") || "U").charAt(0).toUpperCase();
-    if (navAv.childNodes[0]) navAv.childNodes[0].textContent = letter;
+    if (navAv.childNodes[0]) navAv.childNodes[0].textContent = letter + " ";
   }
 
-  // 2. Hide entire hero section after login
-  const heroSection = el("heroSection");
-  if (heroSection) {
-    heroSection.style.display    = "none";
-    heroSection.style.visibility = "hidden";
-  }
-
-  // 3. Add "My Applications" pill button in navbar next to avatar (only once)
   if (!el("navMyAppsBtn")) {
     const btn = document.createElement("button");
-    btn.id        = "navMyAppsBtn";
-    btn.textContent = "📋 My Applications";
-    btn.onclick   = switchToDashboard;
-    btn.style.cssText = [
-      "padding:9px 18px",
-      "border-radius:10px",
-      "border:1.5px solid rgba(255,165,0,.6)",
-      "background:rgba(255,165,0,.12)",
-      "color:#f5a623",
-      "font-family:'DM Sans',sans-serif",
-      "font-size:13px",
-      "font-weight:700",
-      "cursor:pointer",
-      "white-space:nowrap",
-      "transition:background .2s"
-    ].join(";");
-    btn.onmouseover = () => btn.style.background = "rgba(255,165,0,.24)";
-    btn.onmouseout  = () => btn.style.background = "rgba(255,165,0,.12)";
+    btn.id = "navMyAppsBtn";
+    btn.type = "button";
+    btn.className = "nav-myapps-btn";
+    btn.textContent = "My Applications";
+    btn.onclick = switchToDashboard;
     const navRight = navAv?.parentElement;
     if (navRight) navRight.insertBefore(btn, navAv);
   }
-
-  // 4. Remove "My Applications" from avatar dropdown (now in navbar)
-  const profileMenu = el("profileMenu");
-  if (profileMenu) {
-    Array.from(profileMenu.children).forEach(item => {
-      if (item.textContent.includes("My Applications")) item.remove();
-    });
-  }
 }
 
-// logout() is defined above in the AUTO-LOGOUT section — do not redefine here.
-
-/* ============================================================
-   PROFILE MENU TOGGLES
-   ============================================================ */
 function toggleProfileMenu(event) {
-  // Stop this tap/click from bubbling to document's handleOutsideClick on the same tick
   if (event) event.stopPropagation();
-
   const dashVisible = !el("mainPage")?.classList.contains("hidden");
-  if (dashVisible) {
-    /* ── Dashboard context ── */
-    const dashMenu = el("dashProfileMenu");
-    if (!dashMenu) return;
-    const isHidden = dashMenu.classList.contains("hidden");
-    el("profileMenu")?.classList.add("hidden");
-    dashMenu.classList.toggle("hidden", !isHidden);
-  } else {
-    /* ── Public site context ── */
-    const navMenu = el("profileMenu");
-    if (!navMenu) return;
-    const isHidden = navMenu.classList.contains("hidden");
-    el("dashProfileMenu")?.classList.add("hidden");
-    navMenu.classList.toggle("hidden", !isHidden);
-  }
+  const target = dashVisible ? el("dashProfileMenu") : el("profileMenu");
+  const other = dashVisible ? el("profileMenu") : el("dashProfileMenu");
+  other?.classList.add("hidden");
+  target?.classList.toggle("hidden");
 }
+window.toggleProfileMenu = toggleProfileMenu;
 
-
-document.addEventListener("DOMContentLoaded", () => {
-  const profileMenu = el("profileMenu");
-  if (profileMenu) {
-    profileMenu.addEventListener("click", e => e.stopPropagation());
-  }
-  const dashProfileMenu = el("dashProfileMenu");
-  if (dashProfileMenu) {
-    dashProfileMenu.addEventListener("click", e => e.stopPropagation());
-  }
-});
-
-function toggleDashProfileMenu() {
-  /* Explicit dash-side toggle (called from dashProfileMenu items) */
-  el("dashProfileMenu")?.classList.toggle("hidden");
-}
-
-/* Make accessible from inline HTML onclick attributes */
-window.toggleProfileMenu     = toggleProfileMenu;
-window.toggleDashProfileMenu = toggleDashProfileMenu;
-
-/* ============================================================
-   DASHBOARD TOPBAR  (replaces sidebar)
-   Renders: avatar + "My Applications" + profile dropdown
-   ============================================================ */
-function renderDashTopbar() {
-  // The HTML topbar already has avatarText + dashProfileMenu.
-  // We just make sure the sidebar toggle button is hidden (CSS does this)
-  // and that the topbar profile area shows correct items.
-  // dashProfileMenu in HTML already has: Profile, Browse Services, Logout
-  // so no changes needed there — just ensure avatar letter is current.
-}
-
-/* ============================================================
-   DASHBOARD — "My Applications" inline button in welcome bar
-   Overrides the old static HTML welcome bar with nav buttons
-   ============================================================ */
-function renderDashWelcomeBar(userName) {
-  const bar = document.querySelector(".dash-welcome-bar");
-  if (!bar) return;
-  bar.innerHTML = `
-    <div>
-      <h2>My Applications</h2>
-      <p class="dash-subtitle">
-        <span class="live-dot"></span>Live tracking active
-      </p>
-    </div>
-    <div class="dash-nav-btns">
-      <button class="dash-nav-btn active" onclick="loadUserOrders()">📋 My Applications</button>
-      <button class="dash-nav-btn" onclick="backToPublic()">🏠 Home Page</button>
-    </div>
-  `;
-}
-
-/* ============================================================
-   SIDEBAR stubs (HTML still calls these — keep to avoid errors)
-   ============================================================ */
-function toggleSidebar() { /* sidebar removed — no-op */ }
-function scrollToSection(id) {
-  el(id)?.scrollIntoView({ behavior: "smooth" });
-}
-
-/* ============================================================
-   PROFILE MODAL
-   ============================================================ */
+/* PROFILE & DASHBOARD */
 function openProfileModal() {
   el("profileModal")?.classList.remove("hidden");
-  /* Clear password fields on every open */
-  ["profilePassword","confirmPassword"].forEach(id => {
-    if (el(id)) el(id).value = "";
-  });
-  /* Reset strength bar */
-  const bar = el("profileStrengthBar");
-  const msg = el("profileStrengthMsg");
-  if (bar) { bar.style.width = "0%"; }
-  if (msg) msg.textContent = "";
+  ["profilePassword", "confirmPassword"].forEach(id => { if (el(id)) el(id).value = ""; });
+  if (el("profileStrengthBar")) el("profileStrengthBar").style.width = "0%";
+  if (el("profileStrengthMsg")) el("profileStrengthMsg").textContent = "";
   closeAllMenus();
 }
 
@@ -856,73 +768,86 @@ function closeProfileModal() {
 
 async function loadProfile() {
   try {
-    const res  = await fetch(`${API}/auth/me`, { headers: authHeaders() });
-    const data = await res.json();
-    if (!data.success) return;
+    const data = Core()
+      ? await Core().fetchDeduped(`${API}/auth/me`, { headers: authHeaders(), ttlMs: 60000 })
+      : await fetch(`${API}/auth/me`, { headers: authHeaders() }).then(r => r.json());
 
-    const u      = data.user;
+    if (!data?.success) return;
+    const u = data.user;
     const letter = (u.name || "U").charAt(0).toUpperCase();
 
-    if (el("profileName"))       el("profileName").value       = u.name       || "";
+    if (el("profileName")) el("profileName").value = u.name || "";
     if (el("profileIdentifier")) el("profileIdentifier").value = u.identifier || "";
-    if (el("welcomeText"))       el("welcomeText").innerText   = "Welcome, " + u.name;
-    if (el("avatarText"))        el("avatarText").innerText    = letter;
-    if (el("sidebarAvatar"))     el("sidebarAvatar").innerText = letter;
+    if (el("memberWelcomeName") && u.name) el("memberWelcomeName").textContent = u.name;
+    if (el("welcomeText")) el("welcomeText").innerText = "Welcome, " + u.name;
+    if (el("avatarText")) el("avatarText").innerText = letter;
+    if (el("sidebarAvatar")) el("sidebarAvatar").innerText = letter;
 
-    // Sync nav avatar letter
     const navAv = el("navAvatar");
-    if (navAv && navAv.childNodes[0]) navAv.childNodes[0].textContent = letter;
-
-    // Rebuild the welcome bar with the user's name
+    if (navAv && navAv.childNodes[0]) navAv.childNodes[0].textContent = letter + " ";
     renderDashWelcomeBar(u.name);
   } catch (err) {
     console.error("Profile load error:", err);
   }
 }
 
-async function updateProfile() {
-  const pass    = el("profilePassword")?.value  || "";
-  const confirm = el("confirmPassword")?.value   || "";
-  const btn     = document.querySelector("#profileModal .profile-update-btn");
-
-  /* Strong password validation */
-  const { valid } = evaluatePassword(pass);
-  if (!valid) return toast("Password must be ≥6 chars with uppercase, number & special character ❌", "warn");
-  if (pass !== confirm) return toast("Passwords do not match ❌", "warn");
-
-  setBtnLoading(btn, true);
-  try {
-    const res  = await fetch(`${API}/auth/change-password`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: getToken() },
-      body: JSON.stringify({ newPassword: pass })
-    });
-    const data = await res.json();
-    toast(data.message || (data.success ? "Password updated ✅" : "Failed ❌"), data.success ? "success" : "error");
-    if (data.success) closeProfileModal();
-  } catch (err) {
-    console.error("Change password error:", err);
-    toast("Network error — please try again ❌", "error");
-  } finally {
-    setBtnLoading(btn, false, "✅ Update Password");
-  }
+function renderDashWelcomeBar() {
+  const bar = document.querySelector(".dash-welcome-bar");
+  if (!bar) return;
+  bar.innerHTML = `
+    <div>
+      <h2>My Applications</h2>
+      <p class="dash-subtitle"><span class="live-dot"></span>Live status updates enabled</p>
+    </div>
+    <div class="dash-nav-btns">
+      <button type="button" class="dash-nav-btn active" onclick="loadUserOrders()">Refresh</button>
+      <button type="button" class="dash-nav-btn" onclick="backToPublic()">Browse Services</button>
+    </div>`;
 }
 
-/* ============================================================
-   SERVICES — PUBLIC GRID
-   ============================================================ */
+async function updateProfile() {
+  const run = async () => {
+    const pass = el("profilePassword")?.value || "";
+    const confirm = el("confirmPassword")?.value || "";
+    const btn = document.querySelector("#profileModal .profile-update-btn");
+
+    const { valid } = evaluatePassword(pass);
+    if (!valid) return toast("Password must be ≥6 chars with uppercase, number & symbol", "warn");
+    if (pass !== confirm) return toast("Passwords do not match", "warn");
+
+    setBtnLoading(btn, true);
+    try {
+      const res = await fetch(`${API}/auth/change-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: getToken() },
+        body: JSON.stringify({ newPassword: pass })
+      });
+      const data = await res.json();
+      toast(data.message || (data.success ? "Password updated" : "Update failed"), data.success ? "success" : "error");
+      if (data.success) closeProfileModal();
+    } catch { toast("Network error", "error"); }
+    finally { setBtnLoading(btn, false, "Update Password"); }
+  };
+
+  return Core() ? Core().runExclusive("auth:changePwd", run) : run();
+}
+
+/* SERVICES CATALOG (SKELETON + DEDUP + DEBOUNCE) */
 async function loadServices() {
-  showSkeleton("services", 6);
+  if (!allUserServices.length) showSkeleton("services", 6, "service");
+
   try {
-    const res = await fetch(`${API}/services`);
-    allUserServices = await res.json();
-    if (!Array.isArray(allUserServices)) allUserServices = [];
+    const list = Core()
+      ? await Core().fetchDeduped(`${API}/services`, { ttlMs: 30000 })
+      : await fetch(`${API}/services`).then(r => r.json());
+
+    allUserServices = Array.isArray(list) ? list : [];
     buildCategoryTabs();
     renderUserServices();
   } catch (err) {
     console.error("loadServices error:", err);
     const grid = el("services");
-    if (grid) grid.innerHTML = `<p style="opacity:.6;padding:20px;">Could not load services. Please try again.</p>`;
+    if (grid) grid.innerHTML = `<p style="color:#64748B;padding:20px;">Unable to load services right now. Please try again shortly.</p>`;
   }
 }
 
@@ -930,10 +855,11 @@ function buildCategoryTabs() {
   const tabsEl = el("categoryTabs");
   if (!tabsEl) return;
   const used = new Set(allUserServices.map(s => s.category || "Government Services"));
-  let html = `<button class="cat-tab active" onclick="filterByCategory('all',this)">All</button>`;
+  let html = `<button type="button" class="cat-tab ${activeUserCategory === "all" ? "active" : ""}" onclick="filterByCategory('all',this)">All Services</button>`;
   SERVICE_CATEGORIES.forEach(cat => {
     if (used.has(cat)) {
-      html += `<button class="cat-tab" onclick="filterByCategory('${cat}',this)">${cat.replace(" Services","")}</button>`;
+      const activeCls = activeUserCategory === cat ? "active" : "";
+      html += `<button type="button" class="cat-tab ${activeCls}" onclick="filterByCategory('${cat}',this)">${cat.replace(" Services", "")}</button>`;
     }
   });
   tabsEl.innerHTML = html;
@@ -943,56 +869,92 @@ function filterByCategory(cat, tabEl) {
   activeUserCategory = cat;
   document.querySelectorAll(".cat-tab").forEach(t => t.classList.remove("active"));
   if (tabEl) tabEl.classList.add("active");
-  const inp = el("userSearchInput");
-  if (inp) inp.value = "";
-  hideSuggestions();
   renderUserServices();
 }
 
+function quickFilterCategory(cat) {
+  activeUserCategory = cat;
+  buildCategoryTabs();
+  renderUserServices();
+  smoothNav("servicesSection");
+}
+
+function getCurrentSearchQuery() {
+  return (el("catalogSearchInput")?.value || el("userSearchInput")?.value || "").trim();
+}
+
 function renderUserServices() {
-  const searchVal = (el("userSearchInput")?.value || "").toLowerCase().trim();
-  const grid      = el("services");
+  const searchVal = getCurrentSearchQuery().toLowerCase();
+  const grid = el("services");
   if (!grid) return;
 
   let filtered = [...allUserServices];
-  if (activeUserCategory !== "all")
+  if (activeUserCategory !== "all") {
     filtered = filtered.filter(s => (s.category || "Government Services") === activeUserCategory);
-  if (searchVal)
+  }
+  if (searchVal) {
     filtered = filtered.filter(s =>
-      [s.name, s.category || "", ...(s.documents || [])].join(" ").toLowerCase().includes(searchVal));
+      [s.name, s.category || "", ...(s.documents || [])].join(" ").toLowerCase().includes(searchVal)
+    );
+  }
 
   if (!filtered.length) {
-    grid.innerHTML = `<p style="opacity:.6;padding:20px;">No services found${searchVal ? ` for "${searchVal}"` : ""}.</p>`;
+    grid.innerHTML = `<p style="color:#64748B;padding:24px 4px;">No services matched${searchVal ? ` "${escHtml(searchVal)}"` : ""}.</p>`;
     return;
   }
 
   grid.innerHTML = "";
+  const frag = document.createDocumentFragment();
   filtered.forEach(service => {
     const total = service.finalPrice || service.basePrice || 0;
     const short = (service.category || "Government Services").replace(" Services", "");
-    const card  = document.createElement("div");
+    const card = document.createElement("div");
     card.className = "service-card";
-    card.onclick   = () => openService(service._id);
+    card.onclick = () => openService(service._id);
     card.innerHTML = `
       <div class="service-card-header">
-        <h3 class="service-card-name">${service.name}</h3>
-        <span class="service-cat-badge">${short}</span>
+        <h3 class="service-card-name">${escHtml(service.name)}</h3>
+        <span class="service-cat-badge">${escHtml(short)}</span>
       </div>
-      <p class="service-price">₹${total}</p>`;
-
-    /* Attach fixed-position quick-preview — no overflow issues */
+      <div class="service-card-footer">
+        <span class="service-price">₹${total}</span>
+        <span class="service-apply-chip">Apply →</span>
+      </div>`;
     attachServicePreview(card, service);
-
-    grid.appendChild(card);
+    frag.appendChild(card);
   });
+  grid.appendChild(frag);
 }
 
-/* ============================================================
-   SMART SEARCH
-   ============================================================ */
+/* DEBOUNCED SEARCH & AUTOCOMPLETE */
+const debouncedSearchApply = Core()
+  ? Core().debounce((val) => {
+    buildSuggestions(val.trim());
+    renderUserServices();
+  }, 240)
+  : (val) => { buildSuggestions(val.trim()); renderUserServices(); };
+
 function handleSearchInput(value) {
-  clearTimeout(suggestionTimer);
-  suggestionTimer = setTimeout(() => { buildSuggestions(value.trim()); renderUserServices(); }, 120);
+  /* Keep navbar search & catalog search synchronized */
+  const navInp = el("userSearchInput");
+  const catInp = el("catalogSearchInput");
+  if (navInp && navInp.value !== value) navInp.value = value;
+  if (catInp && catInp.value !== value) catInp.value = value;
+
+  const hasText = value.trim().length > 0;
+  el("navSearchClear")?.classList.toggle("hidden", !hasText);
+  el("catalogSearchClear")?.classList.toggle("hidden", !hasText);
+
+  debouncedSearchApply(value);
+}
+
+function clearServiceSearch() {
+  if (el("userSearchInput")) el("userSearchInput").value = "";
+  if (el("catalogSearchInput")) el("catalogSearchInput").value = "";
+  el("navSearchClear")?.classList.add("hidden");
+  el("catalogSearchClear")?.classList.add("hidden");
+  hideSuggestions();
+  renderUserServices();
 }
 
 function buildSuggestions(query) {
@@ -1000,120 +962,155 @@ function buildSuggestions(query) {
   if (!box) return;
   if (!query || query.length < 2) { hideSuggestions(); return; }
 
-  const lq      = query.toLowerCase();
+  const lq = query.toLowerCase();
   const matches = allUserServices.filter(s =>
     s.name.toLowerCase().includes(lq) || (s.category || "").toLowerCase().includes(lq)
   ).slice(0, 6);
 
   if (!matches.length) {
-    box.innerHTML = `<div class="suggestion-empty">No suggestions found</div>`;
-    box.classList.add("visible"); return;
+    box.innerHTML = `<div class="suggestion-empty">No matching services</div>`;
+    box.classList.add("visible");
+    return;
   }
-  const safe = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  const safeRe = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi");
   box.innerHTML = matches.map((s, i) => {
-    const hl = s.name.replace(new RegExp(`(${safe})`, "gi"), `<span class="suggestion-highlight">$1</span>`);
-    return `<div class="suggestion-item" data-index="${i}" data-name="${s.name.replace(/"/g,"&quot;")}" onmousedown="selectSuggestion(this.dataset.name)">${hl}</div>`;
+    const hl = escHtml(s.name).replace(safeRe, `<span class="suggestion-highlight">$1</span>`);
+    const price = s.finalPrice || s.basePrice || 0;
+    return `
+      <div class="suggestion-item" data-index="${i}" data-name="${escHtml(s.name)}"
+           onmousedown="selectSuggestion(this.dataset.name)">
+        <span>${hl}</span>
+        <span class="suggestion-price">₹${price}</span>
+      </div>`;
   }).join("");
   box.classList.add("visible");
   searchSuggestionIndex = -1;
 }
 
 function selectSuggestion(name) {
-  const input = el("userSearchInput");
-  if (input) input.value = name;
-  hideSuggestions(); renderUserServices();
+  handleSearchInput(name);
+  hideSuggestions();
+  smoothNav("servicesSection");
 }
+
 function showSuggestions() {
   const inp = el("userSearchInput");
   if (inp?.value.trim().length >= 2) buildSuggestions(inp.value.trim());
 }
+
 function hideSuggestions() {
   const box = el("searchSuggestions");
   if (box) { box.classList.remove("visible"); box.innerHTML = ""; }
   searchSuggestionIndex = -1;
 }
-function hideSuggestionsDelay() { setTimeout(hideSuggestions, 200); }
+
+function hideSuggestionsDelay() { setTimeout(hideSuggestions, 180); }
 
 function handleSearchKeydown(e) {
-  const box   = el("searchSuggestions");
+  const box = el("searchSuggestions");
   const items = box?.querySelectorAll(".suggestion-item") || [];
-  if (!items.length) return;
-  if (e.key === "ArrowDown") { e.preventDefault(); searchSuggestionIndex = Math.min(searchSuggestionIndex + 1, items.length - 1); }
-  else if (e.key === "ArrowUp") { e.preventDefault(); searchSuggestionIndex = Math.max(searchSuggestionIndex - 1, -1); }
-  else if (e.key === "Enter") {
-    if (searchSuggestionIndex >= 0 && items[searchSuggestionIndex]) selectSuggestion(items[searchSuggestionIndex].dataset.name);
-    else { hideSuggestions(); renderUserServices(); }
+  if (e.key === "ArrowDown" && items.length) {
+    e.preventDefault();
+    searchSuggestionIndex = Math.min(searchSuggestionIndex + 1, items.length - 1);
+  } else if (e.key === "ArrowUp" && items.length) {
+    e.preventDefault();
+    searchSuggestionIndex = Math.max(searchSuggestionIndex - 1, -1);
+  } else if (e.key === "Enter") {
+    if (searchSuggestionIndex >= 0 && items[searchSuggestionIndex]) {
+      selectSuggestion(items[searchSuggestionIndex].dataset.name);
+    } else {
+      hideSuggestions();
+      renderUserServices();
+      if (document.activeElement?.id === "userSearchInput") smoothNav("servicesSection");
+    }
     return;
-  } else if (e.key === "Escape") { hideSuggestions(); return; }
+  } else if (e.key === "Escape") {
+    hideSuggestions();
+    return;
+  }
   items.forEach((item, i) => item.classList.toggle("active", i === searchSuggestionIndex));
 }
 
-/* ============================================================
-   SERVICE DETAIL MODAL
-   ============================================================ */
+/* SERVICE DETAIL MODAL (INSTANT HYDRATION + DEDUP) */
+function _populateServiceModal(service) {
+  const app = service.applicationCharge || service.basePrice || 0;
+  const official = service.officialCharge || 0;
+  const serv = service.serviceCharge || 0;
+
+  if (el("modalTitle")) el("modalTitle").innerText = service.name;
+  if (el("modalAppCharge")) el("modalAppCharge").innerText = app;
+  if (el("modalServiceCharge")) el("modalServiceCharge").innerText = serv;
+  if (el("modalPrice")) el("modalPrice").innerText = service.finalPrice || (app + serv);
+
+  const offRow = el("officialChargeRow");
+  if (official > 0) {
+    if (el("modalOfficialCharge")) el("modalOfficialCharge").innerText = official;
+    if (offRow) offRow.style.display = "";
+  } else {
+    if (el("modalOfficialCharge")) el("modalOfficialCharge").innerText = 0;
+    if (offRow) offRow.style.display = "none";
+  }
+
+  if (el("modalDocs")) {
+    el("modalDocs").innerHTML = (service.documents || []).length
+      ? service.documents.map(d => `<li>${escHtml(d)}</li>`).join("")
+      : "<li>No specific documents listed.</li>";
+  }
+}
+
 async function openService(id, showUploadImmediately = false) {
   currentServiceId = id;
 
-  // Reset state
   el("fileUploadSection")?.classList.add("hidden");
   el("submitBtn")?.classList.add("hidden");
   el("applyBtn")?.classList.remove("hidden");
   selectedFiles = [];
   renderFileList();
 
-  // Show modal immediately with loading placeholders
-  if (el("modalTitle"))          el("modalTitle").innerText         = "Loading...";
-  if (el("modalAppCharge"))      el("modalAppCharge").innerText     = "—";
-  if (el("modalServiceCharge"))  el("modalServiceCharge").innerText = "—";
-  if (el("modalPrice"))          el("modalPrice").innerText         = "—";
-  if (el("modalDocs"))           el("modalDocs").innerHTML          = "<li>Loading...</li>";
+  /* Render immediately from cached catalog if available (zero flicker!) */
+  const cachedSvc = allUserServices.find(s => s._id === id);
+  if (cachedSvc) {
+    _populateServiceModal(cachedSvc);
+  } else {
+    if (el("modalTitle")) el("modalTitle").innerText = "Loading...";
+    if (el("modalAppCharge")) el("modalAppCharge").innerText = "—";
+    if (el("modalServiceCharge")) el("modalServiceCharge").innerText = "—";
+    if (el("modalPrice")) el("modalPrice").innerText = "—";
+    if (el("modalDocs")) el("modalDocs").innerHTML = `<li class="skel" style="height:16px;width:70%;"></li>`;
+  }
+
   el("serviceModal")?.classList.remove("hidden");
   document.body.style.overflow = "hidden";
 
+  if (showUploadImmediately && getToken()) revealUploadSection();
+
   try {
-    const res     = await fetch(`${API}/services/${id}`);
-    const service = await res.json();
+    const service = Core()
+      ? await Core().fetchDeduped(`${API}/services/${id}`, { ttlMs: 30000, abortKey: "service-detail" })
+      : await fetch(`${API}/services/${id}`).then(r => r.json());
 
-    const app      = service.applicationCharge || service.basePrice || 0;
-    const official = service.officialCharge    || 0;
-    const serv     = service.serviceCharge     || 0;
-
-    el("modalTitle").innerText              = service.name;
-    el("modalAppCharge").innerText          = app;
-    el("modalServiceCharge").innerText      = serv;
-    el("modalPrice").innerText              = service.finalPrice || (app + serv);
-
-    // Official charge row — show only when > 0
-    const offRow = el("officialChargeRow");
-    if (official > 0) {
-      el("modalOfficialCharge").innerText = official;
-      if (offRow) offRow.style.display = "";
-    } else {
-      el("modalOfficialCharge").innerText = 0;
-      if (offRow) offRow.style.display = "none";
+    if (currentServiceId === id && service?._id) {
+      _populateServiceModal(service);
     }
-
-    el("modalDocs").innerHTML               =
-      (service.documents || []).map(d => `<li>${d}</li>`).join("") ||
-      "<li>No specific documents listed.</li>";
-
-    if (showUploadImmediately && getToken()) revealUploadSection();
   } catch (err) {
-    console.error("openService error:", err);
-    toast("Failed to load service details ❌", "error");
-    closeModal();
+    if (err?.name === "AbortError") return;
+    if (!cachedSvc) {
+      toast("Failed to load service details", "error");
+      closeModal();
+    }
   }
 }
 
 function closeModal() {
   el("serviceModal")?.classList.add("hidden");
   document.body.style.overflow = "";
-  selectedFiles    = [];
+  selectedFiles = [];
   currentServiceId = null;
+  if (el("fileInput")) el("fileInput").value = "";
   renderFileList();
 }
 
-/** Apply clicked: gate on auth, then reveal upload */
 function handleApply() {
   if (!getToken()) {
     pendingServiceId = currentServiceId;
@@ -1131,12 +1128,12 @@ function revealUploadSection() {
   el("fileUploadSection")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-/* ============================================================
-   FILE UPLOAD — multi-file with per-row preview
-   ============================================================ */
-function handleFileSelect(fileList) { addFiles(Array.from(fileList)); }
-
-function handleFileDragOver(e)  { e.preventDefault(); el("fileDropZone")?.classList.add("dragging"); }
+/* FILE UPLOAD HANDLING */
+function handleFileSelect(fileList) {
+  addFiles(Array.from(fileList));
+  if (el("fileInput")) el("fileInput").value = "";
+}
+function handleFileDragOver(e) { e.preventDefault(); el("fileDropZone")?.classList.add("dragging"); }
 function handleFileDragLeave(e) { e.preventDefault(); el("fileDropZone")?.classList.remove("dragging"); }
 function handleFileDrop(e) {
   e.preventDefault();
@@ -1145,12 +1142,12 @@ function handleFileDrop(e) {
 }
 
 function addFiles(newFiles) {
-  const ALLOWED = /\.(jpg|jpeg|png|heic|heif|webp|pdf)$/i;
+  const ALLOWED = /\.(jpg|jpeg|png|heic|heif|webp|avif|pdf)$/i;
   newFiles.forEach(file => {
     const ok = file.type.startsWith("image/") || file.type === "application/pdf" || ALLOWED.test(file.name);
-    if (!ok)   { toast(`"${file.name}" type not supported`, "warn"); return; }
-    const dup  = selectedFiles.some(f => f.name === file.name && f.size === file.size);
-    if (dup)   { toast(`"${file.name}" already added`, "warn"); return; }
+    if (!ok) { toast(`"${file.name}" is not a supported format`, "warn"); return; }
+    const dup = selectedFiles.some(f => f.name === file.name && f.size === file.size);
+    if (dup) { toast(`"${file.name}" already selected`, "warn"); return; }
     selectedFiles.push(file);
   });
   renderFileList();
@@ -1166,69 +1163,66 @@ function renderFileList() {
   if (!list) return;
   if (!selectedFiles.length) { list.innerHTML = ""; return; }
   list.innerHTML = selectedFiles.map((file, i) => {
-    const isPdf  = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
     const sizeKb = (file.size / 1024).toFixed(1);
-    return `<div class="file-row" id="fileRow${i}">
-      <span class="file-row-icon">${isPdf ? "📄" : "🖼️"}</span>
-      <div class="file-row-info">
-        <span class="file-row-name">${file.name}</span>
-        <span class="file-row-size">${sizeKb} KB</span>
-      </div>
-      <button class="file-row-delete" onclick="removeFile(${i})" aria-label="Remove">✕</button>
-    </div>`;
+    return `
+      <div class="file-row" id="fileRow${i}">
+        <span class="file-row-icon mono" style="font-size:11px;font-weight:700;padding:4px 6px;border-radius:6px;background:#E2E8F0;color:#0F172A;">${isPdf ? "PDF" : "IMG"}</span>
+        <div class="file-row-info">
+          <span class="file-row-name">${escHtml(file.name)}</span>
+          <span class="file-row-size">${sizeKb} KB</span>
+        </div>
+        <button type="button" class="file-row-delete" onclick="removeFile(${i})" aria-label="Remove">✕</button>
+      </div>`;
   }).join("");
 }
 
-/* ============================================================
-   ORDER SUBMISSION
-   ============================================================ */
 async function submitService() {
-  if (!currentServiceId)    return toast("Please select a service ❌", "warn");
-  if (!selectedFiles.length) return toast("Please upload at least one document ❌", "warn");
+  const run = async () => {
+    if (!currentServiceId) return toast("Please select a service", "warn");
+    if (!selectedFiles.length) return toast("Please attach at least one document", "warn");
 
-  const btn = el("submitBtn");
-  setBtnLoading(btn, true);
+    const btn = el("submitBtn");
+    setBtnLoading(btn, true);
 
-  const fd = new FormData();
-  fd.append("serviceId", currentServiceId);
-  selectedFiles.forEach(f => fd.append("documents", f));
+    try {
+      const fd = new FormData();
+      fd.append("serviceId", currentServiceId);
+      selectedFiles.forEach(f => fd.append("documents", f));
 
-  try {
-    const res  = await fetch(`${API}/orders/create`, {
-      method: "POST", headers: { Authorization: getToken() }, body: fd
-    });
-    const raw  = await res.text();
-    let data;
-    try { data = JSON.parse(raw); }
-    catch { console.error("Raw response:", raw); toast("Backend returned invalid response ❌", "error"); return; }
+      const res = await fetch(`${API}/orders/create`, {
+        method: "POST", headers: { Authorization: getToken() }, body: fd
+      });
+      const data = await res.json().catch(() => ({
+        success: false,
+        message: res.status >= 400 ? "Unexpected field" : "Invalid server response"
+      }));
 
-    if (data.success) {
-      toast("Application submitted successfully ✅", "success");
-      closeModal();
-      if (!el("mainPage")?.classList.contains("hidden")) loadUserOrders();
-    } else {
-      toast(data.message || "Upload failed ❌", "error");
+      if (data.success) {
+        Core()?.invalidateCache("/orders/");
+        toast("Application submitted successfully", "success");
+        closeModal();
+        if (!el("mainPage")?.classList.contains("hidden")) loadUserOrders();
+      } else if (/unexpected field/i.test(data.message || "") && selectedFiles.length > 5) {
+        toast("Run local backend (npm start) or redeploy Render to upload 6+ separate files", "error");
+      } else {
+        toast(data.message || "Submission failed", "error");
+      }
+    } catch {
+      toast("Upload failed. Check your connection.", "error");
+    } finally {
+      setBtnLoading(btn, false, "Submit Application");
     }
-  } catch (err) {
-    console.error("submitService error:", err);
-    toast("Upload failed. Check your connection ❌", "error");
-  } finally {
-    setBtnLoading(btn, false, "📤 Submit Application");
-  }
+  };
+
+  return Core() ? Core().runExclusive(`order:create:${currentServiceId}`, run) : run();
 }
 
-/* ============================================================
-   LIVE TRACKING — auto-polls every 15 s when dashboard is open
-   Only updates cards whose status/stage actually changed
-   (silent refresh — no skeleton flash, no scroll jump)
-   ============================================================ */
-const POLL_INTERVAL = 15000; // 15 seconds
-
+/* LIVE TRACKING & ORDERS */
 function startLiveTracking() {
-  stopLiveTracking(); // clear any existing timer
+  stopLiveTracking();
   liveTrackingTimer = setInterval(async () => {
-    // Only poll when dashboard is actually visible
-    if (el("mainPage")?.classList.contains("hidden")) return;
+    if (document.hidden || el("mainPage")?.classList.contains("hidden")) return;
     await silentRefreshOrders();
   }, POLL_INTERVAL);
 }
@@ -1237,577 +1231,697 @@ function stopLiveTracking() {
   if (liveTrackingTimer) { clearInterval(liveTrackingTimer); liveTrackingTimer = null; }
 }
 
-/** Fetches orders and updates only cards whose data has changed */
 async function silentRefreshOrders() {
   try {
-    const res  = await fetch(`${API}/orders/my-orders`, { headers: authHeaders() });
-    const data = await res.json();
-    const orders = data.orders || [];
+    const data = Core()
+      ? await Core().fetchDeduped(`${API}/orders/my-orders`, { headers: authHeaders() })
+      : await fetch(`${API}/orders/my-orders`, { headers: authHeaders() }).then(r => r.json());
 
+    const orders = data.orders || [];
+    window._userOrdersCache = orders;
     orders.forEach(order => {
       const existingCard = document.querySelector(`[data-order-id="${order._id}"]`);
-      if (!existingCard) {
-        // New order appeared — full reload
-        loadUserOrders(); return;
-      }
-      // Compare status + stage to decide if this card needs a re-render
+      if (!existingCard) { loadUserOrders(); return; }
       const prevStatus = existingCard.dataset.orderStatus;
-      const prevStage  = existingCard.dataset.orderStage  || "";
-      const curStatus  = order.status;
-      const curStage   = order.timelineStage || "Order Placed";
-
-      if (prevStatus !== curStatus || prevStage !== curStage) {
-        // Re-render just this card in place
+      const prevStage = existingCard.dataset.orderStage || "";
+      const curStage = order.timelineStage || "Order Placed";
+      if (prevStatus !== order.status || prevStage !== curStage) {
         existingCard.outerHTML = buildOrderCardHTML(order);
       }
     });
-  } catch { /* silent — network blip */ }
+  } catch { /* silent */ }
 }
 
-/* ============================================================
-   USER ORDERS — full load (with skeleton)
-   ============================================================ */
 async function loadUserOrders() {
   const box = el("userOrders");
   if (!box) return;
-  showSkeleton("userOrders", 3);
+  showSkeleton("userOrders", 3, "order");
 
   try {
-    const res  = await fetch(`${API}/orders/my-orders`, { headers: authHeaders() });
-    const data = await res.json();
-    box.innerHTML = "";
+    const data = Core()
+      ? await Core().fetchDeduped(`${API}/orders/my-orders`, { headers: authHeaders() })
+      : await fetch(`${API}/orders/my-orders`, { headers: authHeaders() }).then(r => r.json());
 
     const orders = data.orders || [];
+    window._userOrdersCache = orders;
     if (!orders.length) {
       box.innerHTML = `
-        <div style="text-align:center;padding:48px;opacity:.6;">
-          <p style="font-size:48px;">📋</p>
-          <p style="margin-top:8px;">No applications yet.</p>
-          <button class="dash-nav-btn" onclick="backToPublic()" style="margin-top:16px;">Browse Services</button>
+        <div style="grid-column:1/-1;text-align:center;padding:48px 20px;background:var(--surface,#131C2E);border:1px solid var(--border-strong,#334155);border-radius:16px;">
+          <p style="font-size:15px;font-weight:600;color:var(--ink,#F8FAFC);">No applications submitted yet</p>
+          <p style="font-size:13px;color:var(--ink-muted,#94A3B8);margin:6px 0 18px;">Browse services to upload your documents and track progress online.</p>
+          <button type="button" class="browse-services-btn" onclick="backToPublic()">Browse Services</button>
         </div>`;
       return;
     }
 
-    orders.forEach(order => {
-      const card = document.createElement("div");
-      card.innerHTML = buildOrderCardHTML(order);
-      box.appendChild(card.firstElementChild);
-    });
-
-    // Start live tracking whenever orders are loaded into the dashboard
+    box.innerHTML = orders.map(buildOrderCardHTML).join("");
     startLiveTracking();
   } catch (err) {
     console.error("loadUserOrders error:", err);
-    if (box) box.innerHTML = `<p style="opacity:.6;padding:20px;">Failed to load. Please try again.</p>`;
+    box.innerHTML = `<p style="color:#64748B;padding:20px;">Failed to load applications. Please refresh.</p>`;
   }
 }
 
-/** Builds the full HTML string for one order card.
- *  data-order-id, data-order-status, data-order-stage attributes
- *  let silentRefreshOrders() detect changes without a full reload. */
 function buildOrderCardHTML(order) {
-  let badgeColor = "#ffc107", statusText = "Pending";
-  if (order.status === "completed") { badgeColor = "#22c55e"; statusText = "Completed"; }
-  if (order.status === "rejected")  { badgeColor = "#ef4444"; statusText = "Rejected"; }
+  let badgeColor = "#D97706", statusText = "Pending";
+  if (order.status === "completed") { badgeColor = "#15803D"; statusText = "Completed"; }
+  if (order.status === "rejected") { badgeColor = "#B91C1C"; statusText = "Rejected"; }
 
-  const fw    = order.finalWorkFile || "";
-  const fwRaw = fw.startsWith("http") ? fw : fw ? `${BACKEND}/${fw}` : "";
+  const workFiles = Array.from(new Set([
+    ...(Array.isArray(order.finalWorkFiles) ? order.finalWorkFiles : []),
+    ...(order.finalWorkFile ? [order.finalWorkFile] : [])
+  ].filter(Boolean))).map(u => resolveMediaURL(u, 1200));
   const stage = order.timelineStage || "Order Placed";
+  const isCardOrder = order.orderType === "marriage-card" || (!order.service && Boolean(order.cardOrderDetails?.cardTitle));
+  const cardDet = order.cardOrderDetails || {};
+  const cardTitle = isCardOrder
+    ? `${cardDet.cardTitle || "Marriage Card"} (${cardDet.quantity || 1} pcs)`
+    : (order.service?.name || "Service");
 
   return `
     <div class="order-card-small"
          data-order-id="${order._id}"
          data-order-status="${order.status}"
-         data-order-stage="${stage}">
-      <h3>${order.service?.name || "Service"}</h3>
-      <small class="order-card-date">${new Date(order.createdAt).toLocaleString()}</small>
-      <div class="status-badge" style="background:${badgeColor};margin:8px 0;">${statusText}</div>
-      ${order.reason ? `<p class="order-reject-reason">Reason: ${order.reason}</p>` : ""}
+         data-order-stage="${escHtml(stage)}">
+      <div style="display:flex;align-items:center;gap:10px;">
+        ${isCardOrder && cardDet.imageUrl ? `<img class="sc-order-thumb" src="${resolveMediaURL(cardDet.imageUrl, 240)}" alt="Card">` : ""}
+        <div>
+          <h3>${escHtml(cardTitle)}</h3>
+          <small class="order-card-date">${new Date(order.createdAt).toLocaleString()}</small>
+        </div>
+      </div>
+      ${isCardOrder ? `<p class="sc-order-meta-line">Size: <strong>${escHtml(cardDet.actualSize || "Standard")}</strong> · Total: <strong>₹${Number(cardDet.totalPrice || 0).toLocaleString("en-IN")}</strong></p>` : ""}
+      ${isCardOrder && cardDet.printNotes ? `<p class="sc-order-meta-line">Print Notes: ${escHtml(cardDet.printNotes)}</p>` : ""}
+      <div class="status-badge" style="background:${badgeColor};">${statusText}</div>
+      ${order.reason ? `<p class="order-reject-reason">Reason: ${escHtml(order.reason)}</p>` : ""}
       ${buildTimelineHTML(order)}
       <div class="order-right">
-        ${fwRaw ? `
-          <a class="user-file-btn" href="${fwRaw}" target="_blank" rel="noopener noreferrer">👁 View Final Work</a>
-          <a class="user-file-btn" href="${fwRaw}" download target="_blank" rel="noopener noreferrer">📥 Download</a>` : ""}
-        ${order.status === "completed" ? `<button class="invoice-btn" onclick="downloadInvoice('${order._id}')">Invoice</button>` : ""}
+        ${workFiles.map((fwUrl, wi) => {
+    const suffix = workFiles.length > 1 ? ` ${wi + 1}` : "";
+    const safeUrl = escHtml(fwUrl);
+    return `
+            <button type="button" class="download-work-btn" data-url="${safeUrl}" data-label="Download${suffix}" onclick="downloadWorkFile(this.dataset.url, 'document-${wi + 1}', this)">
+              <svg class="dw-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span>Download${suffix}</span>
+            </button>`;
+  }).join("")}
+        ${order.status === "completed" ? `<button type="button" class="invoice-btn" onclick="downloadInvoice('${order._id}')">Download Invoice</button>` : ""}
       </div>
     </div>`;
+}
+
+async function downloadWorkFile(url, baseName = "document", btn = null) {
+  if (!url) return;
+  const origLabel = btn?.dataset?.label || "Download";
+  const labelSpan = btn?.querySelector("span");
+  if (btn) {
+    btn.disabled = true;
+    btn.classList.add("is-downloading");
+    if (labelSpan) labelSpan.textContent = "Downloading...";
+  }
+
+  try {
+    const cleanUrl = url.split("?")[0];
+    const extMatch = cleanUrl.match(/\.([a-zA-Z0-9]{2,6})$/);
+    const ext = extMatch ? extMatch[1].toLowerCase() : "pdf";
+    const filename = `${baseName}.${ext}`;
+
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error("Fetch blocked");
+    const blob = await resp.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = objUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+    toast("Document downloaded", "success");
+  } catch {
+    const attachUrl = url.includes("res.cloudinary.com") && url.includes("/upload/") && !url.includes("/fl_attachment")
+      ? url.replace("/upload/", "/upload/fl_attachment/")
+      : url;
+    const a = document.createElement("a");
+    a.href = attachUrl;
+    a.download = baseName;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } finally {
+    if (btn) {
+      btn.classList.remove("is-downloading");
+      btn.classList.add("is-done");
+      if (labelSpan) labelSpan.textContent = "Downloaded";
+      setTimeout(() => {
+        btn.classList.remove("is-done");
+        btn.disabled = false;
+        if (labelSpan) labelSpan.textContent = origLabel;
+      }, 1500);
+    }
+  }
 }
 
 function buildTimelineHTML(order) {
   if (order.status === "rejected") {
-    return `<div class="order-timeline">
-      <div style="font-size:12px;opacity:.6;margin-bottom:6px;">Order Status</div>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <div class="tl-dot rejected"></div>
-        <span style="font-size:12px;color:#ef4444;font-weight:700;">Order Rejected</span>
-      </div>
-    </div>`;
+    return `
+      <div class="order-timeline">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div class="tl-dot rejected"></div>
+          <span style="font-size:12px;color:#B91C1C;font-weight:700;">Application Rejected</span>
+        </div>
+      </div>`;
   }
 
+  const isCardOrder = order.orderType === "marriage-card" || (!order.service && Boolean(order.cardOrderDetails?.cardTitle));
+  const stages = isCardOrder ? CARD_TIMELINE_STAGES : TIMELINE_STAGES;
   const stage = order.timelineStage || "Order Placed";
-  const idx   = TIMELINE_STAGES.indexOf(stage);
+  const idx = Math.max(0, stages.indexOf(stage));
 
-  let html = `<div class="order-timeline">
-    <div style="font-size:12px;opacity:.6;margin-bottom:8px;">Order Progress</div>
-    <div class="timeline-stages">`;
-
-  TIMELINE_STAGES.forEach((s, i) => {
-    const done   = i < idx;
+  let html = `<div class="order-timeline"><div class="timeline-stages">`;
+  stages.forEach((s, i) => {
+    const done = i < idx;
     const active = i === idx;
-    html += `<div class="tl-step">
-      <div class="tl-dot ${done ? "done" : active ? "active" : ""}"></div>
-      <div class="tl-label ${done ? "done" : active ? "active" : ""}">${s}</div>
-    </div>`;
-    if (i < TIMELINE_STAGES.length - 1)
-      html += `<div class="tl-connector ${done ? "done" : ""}"></div>`;
+    html += `
+      <div class="tl-step">
+        <div class="tl-dot ${done ? "done" : active ? "active" : ""}"></div>
+        <div class="tl-label ${done ? "done" : active ? "active" : ""}">${s}</div>
+      </div>`;
+    if (i < stages.length - 1) html += `<div class="tl-connector ${done ? "done" : ""}"></div>`;
   });
-
   return html + `</div></div>`;
 }
 
-/* ============================================================
-   INVOICE DOWNLOAD — Backend PDF (PDFKit)
-   ─────────────────────────────────────────────────────────────
-   Calls GET /api/orders/invoice/:id on the backend, which
-   streams a branded PDFKit-generated invoice as a download.
-   ============================================================ */
-async function downloadInvoice(orderId) {
-  toast("Preparing invoice...", "info");
+/* INVOICE DOWNLOAD (INSTANT 1-PAGE BRANDED PDF + SERVER FALLBACK) ─ */
+async function _loadLogoDataUrl(src = "./logo.png") {
   try {
-    const res = await fetch(`${API}/orders/invoice/${orderId}`, { headers: authHeaders() });
-    if (!res.ok) {
-      const e = await res.json().catch(() => ({}));
-      return toast(e.message || "Invoice failed ❌", "error");
-    }
-    const blob = await res.blob();
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement("a");
-    a.href     = url;
-    a.download = `VermaEnterprises-Invoice-${orderId}.pdf`;
-    a.click();
-    URL.revokeObjectURL(url);
-  } catch (err) {
-    console.error("Invoice error:", err);
-    toast("Failed to download invoice ❌", "error");
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.crossOrigin = "anonymous";
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = src;
+    });
+    const cvs = document.createElement("canvas");
+    cvs.width = 160;
+    cvs.height = 160;
+    cvs.getContext("2d").drawImage(img, 0, 0, 160, 160);
+    return cvs.toDataURL("image/png");
+  } catch {
+    return null;
   }
 }
 
-/* ============================================================
-   PASSWORD STRENGTH HELPERS
-   ─────────────────────────────────────────────────────────────
-   Rule: min 6 chars, ≥1 uppercase, ≥1 digit, ≥1 special char
-   Pattern example: Upper@123
-   ============================================================ */
-const PWD_PATTERN = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{6,}$/;
+async function buildClientInvoicePdf(order) {
+  const { jsPDF } = window.jspdf || {};
+  if (!jsPDF || !order) return null;
 
-/**
- * Returns { valid, strength, label }
- * strength: 0 = weak, 1 = medium, 2 = strong
- */
+  const SHOP = {
+    name: "Verma Enterprises",
+    tagline: "Authorised Digital Seva & CSC Centre",
+    address1: "Dasarthapur Chowk, Mangalpur Road",
+    address2: "West Champaran, Bihar — 845105",
+    phone: "+91 95468 53220",
+    telHref: "tel:+919546853220",
+    waHref: "https://wa.me/919546853220",
+    email: "vermaenterprises220@gmail.com",
+    mailHref: "mailto:vermaenterprises220@gmail.com",
+    website: "https://vermaenterprises.vercel.app/",
+    hours: "Mon–Sun · 10:00 AM – 7:00 PM"
+  };
+
+  const service = order.service || {};
+  const cardDetails = order.cardOrderDetails || {};
+  const isCardOrder = order.orderType === "marriage-card" || (!order.service && Boolean(cardDetails.cardTitle));
+  const userName = order.user?.name || el("profileName")?.value || "Customer";
+  const userContact = order.user?.identifier || el("profileIdentifier")?.value || "N/A";
+  const invoiceDate = new Date(order.updatedAt || order.createdAt || Date.now());
+  const createdDate = new Date(order.createdAt || Date.now());
+  const orderShort = String(order._id || "000000").slice(-6).toUpperCase();
+  const invoiceNo = `VE-${invoiceDate.getFullYear()}-${orderShort}`;
+
+  const appCharge = isCardOrder
+    ? Number(cardDetails.totalPrice ?? 0)
+    : Number(service.applicationCharge ?? service.basePrice ?? 0);
+  const servCharge = isCardOrder ? 0 : Number(service.serviceCharge ?? 0);
+  const total = isCardOrder
+    ? Number(cardDetails.totalPrice ?? appCharge)
+    : Number(service.finalPrice ?? (appCharge + servCharge));
+
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const W = doc.internal.pageSize.getWidth();   // 595.28
+  const H = doc.internal.pageSize.getHeight();  // 841.89
+  const M = 42;
+  const CW = W - M * 2;
+
+  doc.setProperties({
+    title: `Invoice ${invoiceNo} — ${SHOP.name}`,
+    author: SHOP.name,
+    subject: `Service Invoice for ${isCardOrder ? (cardDetails.cardTitle || "Marriage Card") : (service.name || "Digital Service")}`
+  });
+
+  const drawLinkText = (text, x, y, url, underline = true) => {
+    doc.textWithLink(text, x, y, { url });
+    if (underline) {
+      const tw = doc.getTextWidth(text);
+      doc.setLineWidth(0.5);
+      doc.line(x, y + 1.8, x + tw, y + 1.8);
+    }
+  };
+
+  /* ── 1. HEADER BAND ── */
+  doc.setFillColor(9, 14, 26);
+  doc.rect(0, 0, W, 118, "F");
+  doc.setFillColor(20, 184, 166);
+  doc.rect(0, 115, W, 3, "F");
+
+  const logoUrl = await _loadLogoDataUrl("./logo.png");
+  const textX = logoUrl ? M + 58 : M;
+  if (logoUrl) {
+    doc.addImage(logoUrl, "PNG", M, 28, 46, 46);
+  }
+
+  doc.setFont("helvetica", "bold").setFontSize(19).setTextColor(255, 255, 255);
+  doc.text("VERMA ENTERPRISES", textX, 44);
+
+  doc.setFont("helvetica", "normal").setFontSize(9.5).setTextColor(94, 234, 212);
+  doc.text(SHOP.tagline, textX, 61);
+
+  doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(147, 197, 253);
+  doc.setDrawColor(147, 197, 253);
+  doc.textWithLink(SHOP.website, textX, 76, { url: SHOP.website });
+  doc.setLineWidth(0.5);
+  doc.line(textX, 77.8, textX + doc.getTextWidth(SHOP.website), 77.8);
+
+  doc.setFont("helvetica", "bold").setFontSize(20).setTextColor(20, 184, 166);
+  doc.text("INVOICE", W - M, 44, { align: "right" });
+
+  doc.setFont("helvetica", "bold").setFontSize(9.5).setTextColor(248, 250, 252);
+  doc.text(`#${invoiceNo}`, W - M, 62, { align: "right" });
+
+  doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(203, 213, 225);
+  doc.text(`Date: ${invoiceDate.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}`, W - M, 76, { align: "right" });
+
+  doc.setFillColor(6, 95, 70);
+  doc.roundedRect(W - M - 94, 84, 94, 18, 9, 9, "F");
+  doc.setFont("helvetica", "bold").setFontSize(8).setTextColor(167, 243, 208);
+  doc.text("PAID · COMPLETED", W - M - 47, 96, { align: "center" });
+
+  /* ── 2. TWO INFO CARDS ── */
+  const cardY = 136;
+  const cardH = 108;
+  const cardW = (CW - 14) / 2;
+
+  doc.setFillColor(248, 250, 252).setDrawColor(203, 213, 225).setLineWidth(0.8);
+  doc.roundedRect(M, cardY, cardW, cardH, 8, 8, "FD");
+  doc.setFont("helvetica", "bold").setFontSize(8).setTextColor(15, 118, 110);
+  doc.text("BILLED TO CUSTOMER", M + 14, cardY + 20);
+  doc.setFont("helvetica", "bold").setFontSize(12).setTextColor(15, 23, 42);
+  doc.text(String(userName).slice(0, 34), M + 14, cardY + 38);
+  doc.setFont("helvetica", "normal").setFontSize(9.5).setTextColor(51, 65, 85);
+  doc.text(`Contact: ${String(userContact).slice(0, 34)}`, M + 14, cardY + 56);
+  doc.setFontSize(8.5).setTextColor(100, 116, 139);
+  doc.text(`Order Ref: ${String(order._id || invoiceNo).slice(0, 30)}`, M + 14, cardY + 73);
+  doc.text(`Stage: ${String(order.timelineStage || "Completed")}`, M + 14, cardY + 88);
+
+  const rightX = M + cardW + 14;
+  doc.setFillColor(248, 250, 252).setDrawColor(203, 213, 225);
+  doc.roundedRect(rightX, cardY, cardW, cardH, 8, 8, "FD");
+  doc.setFont("helvetica", "bold").setFontSize(8).setTextColor(15, 118, 110);
+  doc.text("ISSUED BY / SERVICE CENTRE", rightX + 14, cardY + 20);
+  doc.setFont("helvetica", "bold").setFontSize(11).setTextColor(15, 23, 42);
+  doc.text(SHOP.name, rightX + 14, cardY + 37);
+  doc.setFont("helvetica", "normal").setFontSize(8.8).setTextColor(51, 65, 85);
+  doc.text(SHOP.address1, rightX + 14, cardY + 53);
+  doc.text(SHOP.address2, rightX + 14, cardY + 66);
+
+  doc.setFont("helvetica", "bold").setFontSize(8.8).setTextColor(15, 118, 110);
+  doc.setDrawColor(15, 118, 110);
+  drawLinkText(`Phone: ${SHOP.phone}`, rightX + 14, cardY + 82, SHOP.telHref, true);
+
+  doc.setFont("helvetica", "normal").setFontSize(8.8).setTextColor(37, 99, 235);
+  doc.setDrawColor(37, 99, 235);
+  drawLinkText(`Email: ${SHOP.email}`, rightX + 14, cardY + 96, SHOP.mailHref, true);
+
+  /* ── 3. ITEMIZED TABLE ── */
+  const tblY = 264;
+  doc.setFillColor(15, 23, 42);
+  doc.roundedRect(M, tblY, CW, 28, 6, 6, "F");
+  doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(226, 232, 240);
+  doc.text("#", M + 12, tblY + 17);
+  doc.text("SERVICE & FEE DESCRIPTION", M + 38, tblY + 17);
+  doc.text("CATEGORY", M + 310, tblY + 17);
+  doc.text("AMOUNT", W - M - 12, tblY + 17, { align: "right" });
+
+  const svcName = (isCardOrder
+    ? `${cardDetails.cardTitle || "Marriage Card"} (${cardDetails.quantity || 1} pcs)`
+    : String(service.name || "Digital Seva Application")).slice(0, 48);
+  const svcCat = (isCardOrder
+    ? `Size: ${cardDetails.actualSize || "Standard"}`
+    : String(service.category || "Digital Services")).slice(0, 22);
+
+  const r1Y = tblY + 30;
+  doc.setFillColor(255, 255, 255).rect(M, r1Y, CW, 36, "F");
+  doc.setDrawColor(226, 232, 240).setLineWidth(0.6).line(M, r1Y + 36, W - M, r1Y + 36);
+  doc.setFont("helvetica", "bold").setFontSize(9).setTextColor(100, 116, 139).text("01", M + 12, r1Y + 21);
+  doc.setFont("helvetica", "bold").setFontSize(9.5).setTextColor(15, 23, 42).text(svcName, M + 38, r1Y + 16);
+  doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(100, 116, 139).text("Application / Official Form Fee", M + 38, r1Y + 28);
+  doc.setFontSize(8.5).setTextColor(71, 85, 105).text(svcCat, M + 310, r1Y + 21);
+  doc.setFont("helvetica", "bold").setFontSize(9.5).setTextColor(15, 23, 42).text(`Rs. ${appCharge.toLocaleString("en-IN")}`, W - M - 12, r1Y + 21, { align: "right" });
+
+  const r2Y = r1Y + 37;
+  doc.setFillColor(248, 250, 252).rect(M, r2Y, CW, 36, "F");
+  doc.setDrawColor(203, 213, 225).setLineWidth(0.8).line(M, r2Y + 36, W - M, r2Y + 36);
+  doc.setFont("helvetica", "bold").setFontSize(9).setTextColor(100, 116, 139).text("02", M + 12, r2Y + 21);
+  doc.setFont("helvetica", "bold").setFontSize(9.5).setTextColor(15, 23, 42).text("Service & Document Verification Fee", M + 38, r2Y + 16);
+  doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(100, 116, 139).text("Form Filing, Scanning, Processing & Live Tracking", M + 38, r2Y + 28);
+  doc.setFontSize(8.5).setTextColor(71, 85, 105).text("Service Fee", M + 310, r2Y + 21);
+  doc.setFont("helvetica", "bold").setFontSize(9.5).setTextColor(15, 23, 42).text(`Rs. ${servCharge.toLocaleString("en-IN")}`, W - M - 12, r2Y + 21, { align: "right" });
+
+  /* ── 4. TOTALS SUMMARY & SUPPORT BOX ── */
+  const sumY = 424;
+  doc.setFillColor(240, 253, 250).setDrawColor(153, 246, 228);
+  doc.roundedRect(M, sumY, 265, 88, 8, 8, "FD");
+  doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(15, 118, 110);
+  doc.text("VERIFICATION & SUPPORT DETAILS", M + 12, sumY + 18);
+  doc.setFont("helvetica", "normal").setFontSize(8.3).setTextColor(19, 78, 74);
+  doc.text(`Order Placed: ${createdDate.toLocaleString("en-IN")}`, M + 12, sumY + 35);
+  doc.text(`Completed On: ${invoiceDate.toLocaleString("en-IN")}`, M + 12, sumY + 49);
+  doc.text(`Working Hours: ${SHOP.hours}`, M + 12, sumY + 63);
+  doc.setFont("helvetica", "bold").setFontSize(8.3).setTextColor(15, 118, 110).setDrawColor(15, 118, 110);
+  drawLinkText(`WhatsApp Help: ${SHOP.phone}`, M + 12, sumY + 78, SHOP.waHref, true);
+
+  const totX = W - M - 226;
+  doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(71, 85, 105);
+  doc.text("Application Charge", totX, sumY + 12);
+  doc.text(`Rs. ${appCharge.toLocaleString("en-IN")}`, totX + 226, sumY + 12, { align: "right" });
+  doc.text("Service Charge", totX, sumY + 30);
+  doc.text(`Rs. ${servCharge.toLocaleString("en-IN")}`, totX + 226, sumY + 30, { align: "right" });
+
+  doc.setFillColor(9, 14, 26).roundedRect(totX, sumY + 44, 226, 44, 8, 8, "F");
+  doc.setFont("helvetica", "bold").setFontSize(10.5).setTextColor(255, 255, 255);
+  doc.text("TOTAL AMOUNT PAID", totX + 14, sumY + 70);
+  doc.setFont("helvetica", "bold").setFontSize(15).setTextColor(20, 184, 166);
+  doc.text(`Rs. ${total.toLocaleString("en-IN")}`, totX + 212, sumY + 70, { align: "right" });
+
+  /* ── 5. PORTAL LINK & SIGNATORY ── */
+  const sigY = 560;
+  doc.setDrawColor(226, 232, 240).setLineWidth(0.8).line(M, sigY, W - M, sigY);
+  doc.setFont("helvetica", "bold").setFontSize(9).setTextColor(15, 23, 42);
+  doc.text("Track orders & use free PDF / photo tools anytime online:", M, sigY + 24);
+  doc.setFont("helvetica", "bold").setFontSize(9.5).setTextColor(37, 99, 235).setDrawColor(37, 99, 235);
+  drawLinkText(SHOP.website, M, sigY + 41, SHOP.website, true);
+  doc.setFont("helvetica", "normal").setFontSize(8.2).setTextColor(100, 116, 139);
+  doc.text("This is a computer-generated verified receipt from Verma Enterprises.", M, sigY + 60);
+
+  doc.setDrawColor(148, 163, 184).roundedRect(W - M - 175, sigY + 14, 175, 60, 8, 8, "S");
+  doc.setFont("helvetica", "bold").setFontSize(9.5).setTextColor(15, 23, 42);
+  doc.text("Authorised Signatory", W - M - 87.5, sigY + 34, { align: "center" });
+  doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(15, 118, 110);
+  doc.text("Verma Enterprises", W - M - 87.5, sigY + 49, { align: "center" });
+  doc.setFont("helvetica", "normal").setFontSize(7.8).setTextColor(100, 116, 139);
+  doc.text("Digitally Verified · CSC Desk", W - M - 87.5, sigY + 62, { align: "center" });
+
+  /* ── 6. ANCHORED FOOTER BAR ── */
+  const footY = H - 82;
+  doc.setFillColor(9, 14, 26).rect(0, footY, W, 82, "F");
+  doc.setFillColor(20, 184, 166).rect(0, footY, W, 2.5, "F");
+
+  doc.setFont("helvetica", "bold").setFontSize(9).setTextColor(255, 255, 255);
+  doc.text("Thank you for choosing Verma Enterprises — Digital Seva & CSC Centre", W / 2, footY + 21, { align: "center" });
+
+  const linkY = footY + 42;
+  doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(94, 234, 212).setDrawColor(94, 234, 212);
+  drawLinkText("Website: vermaenterprises.vercel.app", M + 10, linkY, SHOP.website, true);
+  drawLinkText(`Call / WhatsApp: ${SHOP.phone}`, M + 195, linkY, SHOP.telHref, true);
+  drawLinkText(SHOP.email, M + 360, linkY, SHOP.mailHref, true);
+
+  doc.setFont("helvetica", "normal").setFontSize(8.2).setTextColor(148, 163, 184);
+  doc.text(`${SHOP.address1}, ${SHOP.address2}   |   ${SHOP.hours}`, W / 2, footY + 62, { align: "center" });
+
+  return { blob: doc.output("blob"), filename: `VermaEnterprises-Invoice-${invoiceNo}.pdf` };
+}
+
+async function downloadInvoice(orderId) {
+  const run = async () => {
+    try {
+      const cachedOrder = (window._userOrdersCache || []).find(o => String(o._id) === String(orderId));
+      if (cachedOrder && window.jspdf?.jsPDF) {
+        toast("Generating 1-page invoice...", "info");
+        const built = await buildClientInvoicePdf(cachedOrder);
+        if (built?.blob) {
+          const url = URL.createObjectURL(built.blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = built.filename;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          toast("Invoice downloaded", "success");
+          return;
+        }
+      }
+
+      /* Server queue fallback */
+      const qRes = await fetch(`${API}/orders/invoice/${orderId}/queue`, {
+        method: "POST",
+        headers: authHeaders()
+      });
+
+      if (qRes.ok && window.VETaskQueue) {
+        const qData = await qRes.json();
+        if (qData.jobId) {
+          toast("Invoice queued for generation...", "info");
+          await window.VETaskQueue.trackBackendJob({
+            jobId: qData.jobId,
+            title: `Invoice PDF (#${String(orderId).slice(-6).toUpperCase()})`,
+            token: getToken(),
+            apiBase: API
+          });
+          toast("Invoice downloaded", "success");
+          return;
+        }
+      }
+
+      toast("Generating invoice...", "info");
+      const res = await fetch(`${API}/orders/invoice/${orderId}`, { headers: authHeaders() });
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}));
+        return toast(e.message || "Invoice failed", "error");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `VermaEnterprises-Invoice-${orderId}.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch (err) {
+      console.error("Invoice error:", err);
+      toast("Failed to generate invoice", "error");
+    }
+  };
+
+  return Core() ? Core().runExclusive(`invoice:${orderId}`, run) : run();
+}
+
+/* PASSWORD STRENGTH & FORGOT PASSWORD */
 function evaluatePassword(pwd) {
   if (!pwd) return { valid: false, strength: -1, label: "" };
-
-  const hasUpper   = /[A-Z]/.test(pwd);
-  const hasLower   = /[a-z]/.test(pwd);
-  const hasDigit   = /\d/.test(pwd);
+  const hasUpper = /[A-Z]/.test(pwd);
+  const hasLower = /[a-z]/.test(pwd);
+  const hasDigit = /\d/.test(pwd);
   const hasSpecial = /[^A-Za-z0-9]/.test(pwd);
   const longEnough = pwd.length >= 6;
-  const valid      = hasUpper && hasDigit && hasSpecial && longEnough;
-
-  /* Score */
+  const valid = hasUpper && hasDigit && hasSpecial && longEnough;
   const score = [hasUpper, hasLower, hasDigit, hasSpecial, longEnough, pwd.length >= 10].filter(Boolean).length;
-
-  let strength, label;
-  if (score <= 2)      { strength = 0; label = "Weak"; }
-  else if (score <= 4) { strength = 1; label = "Medium"; }
-  else                 { strength = 2; label = "Strong"; }
-
+  let strength = 0, label = "Weak";
+  if (score > 4) { strength = 2; label = "Strong"; }
+  else if (score > 2) { strength = 1; label = "Medium"; }
   return { valid, strength, label };
 }
 
-/** Update the strength bar + message for the forgot-password modal */
-function checkForgotPwdStrength(pwd) {
-  _renderStrengthBar("forgotStrengthBar", "forgotStrengthMsg", pwd);
-}
-
-/** Update the strength bar + message for the profile modal */
-function checkProfilePwdStrength(pwd) {
-  _renderStrengthBar("profileStrengthBar", "profileStrengthMsg", pwd);
-}
+function checkForgotPwdStrength(pwd) { _renderStrengthBar("forgotStrengthBar", "forgotStrengthMsg", pwd); }
+function checkProfilePwdStrength(pwd) { _renderStrengthBar("profileStrengthBar", "profileStrengthMsg", pwd); }
+function checkAdminForgotPwdStrength(pwd) { _renderStrengthBar("adminForgotStrengthBar", "adminForgotStrengthMsg", pwd); }
 
 function _renderStrengthBar(barId, msgId, pwd) {
   const bar = el(barId);
   const msg = el(msgId);
   if (!bar && !msg) return;
-
-  const { strength, label, valid } = evaluatePassword(pwd);
-
   if (!pwd) {
-    if (bar) { bar.style.width = "0%"; bar.className = "pwd-strength-bar"; }
+    if (bar) bar.style.width = "0%";
     if (msg) msg.textContent = "";
     return;
   }
-
+  const { strength, label, valid } = evaluatePassword(pwd);
   const widths = ["33%", "66%", "100%"];
-  const classes = ["pwd-weak", "pwd-medium", "pwd-strong"];
-  const colors  = ["#ef4444", "#f59e0b", "#22c55e"];
-
-  if (bar) {
-    bar.style.width      = widths[strength] || "33%";
-    bar.style.background = colors[strength] || colors[0];
-    bar.className        = "pwd-strength-bar";
-  }
-
+  const colors = ["#DC2626", "#D97706", "#15803D"];
+  if (bar) { bar.style.width = widths[strength] || "33%"; bar.style.background = colors[strength] || colors[0]; }
   const hints = [];
-  if (!/[A-Z]/.test(pwd))       hints.push("uppercase letter");
-  if (!/\d/.test(pwd))          hints.push("number");
-  if (!/[^A-Za-z0-9]/.test(pwd)) hints.push("special character");
-  if (pwd.length < 6)           hints.push("6+ characters");
-
+  if (!/[A-Z]/.test(pwd)) hints.push("uppercase letter");
+  if (!/\d/.test(pwd)) hints.push("number");
+  if (!/[^A-Za-z0-9]/.test(pwd)) hints.push("special char");
+  if (pwd.length < 6) hints.push("6+ chars");
   if (msg) {
-    msg.textContent = valid
-      ? `✅ ${label} password`
-      : `⚠️ ${label} — add: ${hints.join(", ")}`;
-    msg.style.color = valid ? "#22c55e" : (strength === 1 ? "#f59e0b" : "#ef4444");
+    msg.textContent = valid ? `${label} password` : `${label} — add: ${hints.join(", ")}`;
+    msg.style.color = colors[strength] || colors[0];
   }
 }
-
-
-/* ============================================================
-   FORGOT PASSWORD — User (NO OTP)
-   ─────────────────────────────────────────────────────────────
-   Verifies: registered name + identifier must match the account.
-   Sends: POST /api/auth/reset-password
-          body: { identifier, name, newPassword }
-   ============================================================ */
 
 function openForgotModal() {
   closeAdminForgot();
   closeLoginModal();
-  /* Clear all fields on open */
-  ["fpName","fpIdentifier","fpNewPassword","fpConfirmPassword"].forEach(id => {
-    if (el(id)) el(id).value = "";
-  });
-  const bar = el("forgotStrengthBar");
-  const msg = el("forgotStrengthMsg");
-  if (bar) { bar.style.width = "0%"; }
-  if (msg) msg.textContent = "";
+  ["fpName", "fpIdentifier", "fpNewPassword", "fpConfirmPassword"].forEach(id => { if (el(id)) el(id).value = ""; });
+  if (el("forgotStrengthBar")) el("forgotStrengthBar").style.width = "0%";
+  if (el("forgotStrengthMsg")) el("forgotStrengthMsg").textContent = "";
   el("forgotBox")?.classList.remove("hidden");
   document.body.style.overflow = "hidden";
 }
-
-/* Legacy alias */
-function showForgot() { openForgotModal(); }
-
-function closeForgot() {
-  el("forgotBox")?.classList.add("hidden");
-  document.body.style.overflow = "";
-}
+function closeForgot() { el("forgotBox")?.classList.add("hidden"); document.body.style.overflow = ""; }
 
 async function userResetPassword() {
-  const name        = el("fpName")?.value.trim()        || "";
-  const identifier  = el("fpIdentifier")?.value.trim()  || "";
-  const newPassword = el("fpNewPassword")?.value         || "";
-  const confirm     = el("fpConfirmPassword")?.value     || "";
-  const btn         = el("forgotResetBtn");
+  const run = async () => {
+    const name = el("fpName")?.value.trim() || "";
+    const identifier = el("fpIdentifier")?.value.trim() || "";
+    const newPassword = el("fpNewPassword")?.value || "";
+    const confirm = el("fpConfirmPassword")?.value || "";
+    const btn = el("forgotResetBtn");
 
-  /* Basic presence checks */
-  if (!name)       return toast("Please enter your registered full name ❌", "warn");
-  if (!identifier) return toast("Please enter your registered email or mobile ❌", "warn");
+    if (!name || !identifier) return toast("Please enter name and registered contact", "warn");
+    if (!evaluatePassword(newPassword).valid) return toast("Password doesn't meet complexity rules", "warn");
+    if (newPassword !== confirm) return toast("Passwords do not match", "warn");
 
-  /* Strong password validation */
-  const { valid } = evaluatePassword(newPassword);
-  if (!valid) return toast("Password must be ≥6 chars with uppercase, number & special character ❌", "warn");
-  if (newPassword !== confirm) return toast("Passwords do not match ❌", "warn");
+    setBtnLoading(btn, true);
+    try {
+      const res = await fetch(`${API}/auth/reset-password`, {
+        method: "POST", headers: jsonHeaders(),
+        body: JSON.stringify({ identifier, name, newPassword })
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast("Password reset successful. Sign in now.", "success");
+        closeForgot();
+        openLoginModal();
+      } else {
+        toast(data.message || "Verification failed", "error");
+      }
+    } catch { toast("Network error", "error"); }
+    finally { setBtnLoading(btn, false, "Reset Password"); }
+  };
 
-  setBtnLoading(btn, true);
-  try {
-    const res  = await fetch(`${API}/auth/reset-password`, {
-      method: "POST",
-      headers: jsonHeaders(),
-      body: JSON.stringify({ identifier, name, newPassword })
-    });
-    const data = await res.json();
-
-    if (data.success) {
-      toast("Password reset successfully ✅ Please sign in.", "success");
-      closeForgot();
-      openLoginModal();
-    } else {
-      /* Backend will return a message like "Name does not match our records" */
-      toast(data.message || "Verification failed ❌", "error");
-    }
-  } catch {
-    toast("Network error ❌", "error");
-  } finally {
-    setBtnLoading(btn, false, "Reset Password");
-  }
+  return Core() ? Core().runExclusive("auth:userReset", run) : run();
 }
 
-/* Legacy alias */
-async function resetPassword() { await userResetPassword(); }
-
-
-/* ============================================================
-   ADMIN FORGOT PASSWORD  (unchanged — OTP flow preserved)
-   ============================================================ */
-function openAdminResetModal() { closeForgot(); el("adminForgotBox")?.classList.remove("hidden"); }
+function openAdminResetModal() { closeForgot(); closeLoginModal(); el("adminForgotBox")?.classList.remove("hidden"); document.body.style.overflow = "hidden"; }
 function closeAdminForgot() {
   el("adminForgotBox")?.classList.add("hidden");
-  ["adminFpIdentifier","adminFpOtp","adminFpNewPassword"].forEach(id => { if (el(id)) el(id).value = ""; });
+  document.body.style.overflow = "";
+  ["adminFpIdentifier", "adminFpOtp", "adminFpNewPassword", "adminFpConfirmPassword"].forEach(id => { if (el(id)) el(id).value = ""; });
 }
 
 async function sendAdminForgotOtp() {
-  const identifier = el("adminFpIdentifier")?.value.trim() || "";
-  if (!identifier) return toast("Please enter admin email ❌", "warn");
-  const btn = document.querySelector("#adminForgotBox .auth-btn");
-  setBtnLoading(btn, true);
-  try {
-    const res  = await fetch(`${API}/auth/admin-forgot-otp`, {
-      method: "POST", headers: jsonHeaders(), body: JSON.stringify({ identifier })
-    });
-    const data = await res.json();
-    toast(data.message, data.success ? "success" : "error");
-  } catch { toast("Network error ❌", "error"); }
-  finally { setBtnLoading(btn, false, "Send OTP"); }
+  const run = async () => {
+    const identifier = el("adminFpIdentifier")?.value.trim() || "";
+    if (!identifier) return toast("Please enter admin email", "warn");
+    const btn = el("adminSendOtpBtn");
+    setBtnLoading(btn, true);
+    try {
+      const res = await fetch(`${API}/auth/admin-forgot-otp`, {
+        method: "POST", headers: jsonHeaders(), body: JSON.stringify({ identifier })
+      });
+      const data = await res.json();
+      toast(data.message || "OTP dispatched", data.success ? "success" : "error");
+    } catch { toast("Network error", "error"); }
+    finally { setBtnLoading(btn, false, "Send OTP to Email"); }
+  };
+
+  return Core() ? Core().runExclusive("auth:adminOtp", run) : run();
 }
 
 async function resetAdminPassword() {
-  const identifier  = el("adminFpIdentifier")?.value.trim()  || "";
-  const otp         = el("adminFpOtp")?.value.trim()          || "";
-  const newPassword = el("adminFpNewPassword")?.value          || "";
-  if (!identifier)  return toast("Please enter admin email ❌", "warn");
-  if (!otp)         return toast("Please enter OTP first ❌", "warn");
-  if (!newPassword) return toast("Please enter new password ❌", "warn");
-  try {
-    const res  = await fetch(`${API}/auth/admin-forgot-reset`, {
-      method: "POST", headers: jsonHeaders(),
-      body: JSON.stringify({ identifier, otp, newPassword })
-    });
-    const data = await res.json();
-    toast(data.message, data.success ? "success" : "error");
-    if (data.success) closeAdminForgot();
-  } catch { toast("Network error ❌", "error"); }
+  const run = async () => {
+    const identifier = el("adminFpIdentifier")?.value.trim() || "";
+    const otp = el("adminFpOtp")?.value.trim() || "";
+    const newPassword = el("adminFpNewPassword")?.value || "";
+    const confirm = el("adminFpConfirmPassword")?.value || "";
+    const btn = el("adminForgotResetBtn");
+
+    if (!identifier || !otp || !newPassword) return toast("Complete all fields", "warn");
+    if (!/^\d{7}$/.test(otp)) return toast("Enter a valid 7-digit OTP", "warn");
+    if (confirm && newPassword !== confirm) return toast("Passwords do not match", "warn");
+
+    setBtnLoading(btn, true);
+    try {
+      const res = await fetch(`${API}/auth/admin-forgot-reset`, {
+        method: "POST", headers: jsonHeaders(),
+        body: JSON.stringify({ identifier, otp, newPassword })
+      });
+      const data = await res.json();
+      toast(data.message, data.success ? "success" : "error");
+      if (data.success) closeAdminForgot();
+    } catch { toast("Network error", "error"); }
+    finally { setBtnLoading(btn, false, "Reset Password"); }
+  };
+
+  return Core() ? Core().runExclusive("auth:adminReset", run) : run();
 }
 
-/* ============================================================
-   OTP (preserved)
-   ============================================================ */
-async function sendOTP(type) {
-  const idField    = type === "signup" ? "signupIdentifier" : "fpIdentifier";
-  const identifier = el(idField)?.value.trim() || "";
-  if (!identifier) return toast("Please enter email or mobile ❌", "warn");
-  try {
-    const res  = await fetch(`${API}/otp/send-otp`, {
-      method: "POST", headers: jsonHeaders(), body: JSON.stringify({ identifier })
-    });
-    const data = await res.json();
-    toast(data.message || "OTP sent ✅", data.success ? "success" : "error");
-  } catch { toast("Failed to send OTP ❌", "error"); }
-}
-
-/* ============================================================
-   VISUAL / UX UPGRADES
-   ─────────────────────────────────────────────────────────────
-   1. Live hero stat counters  — fetchHeroStats()
-   2. Page transitions         — patched into show* above
-   3. Back-to-Top button       — auto-injected
-   4. Service card quick-preview popup — attachServicePreview()
-   ============================================================ */
-
-/* ─────────────────────────────────────────────────────────────
-   CONSTANTS
-   ───────────────────────────────────────────────────────────── */
-
-/*
-  Services Done base — all completions before the live counter
-  was introduced. Real completed count from backend is ADDED to
-  this so the number grows with every new order completed.
-  e.g. BASE(500) + backend(6) = 506+
-*/
+/* HERO STATS COUNTER */
 const SERVICES_BASE = 500;
 
-/*
-  Stats that are brand trust badges — never count-animated,
-  always displayed exactly as written in HTML.
-  Key = substring to match in .stat-label text content.
-*/
-const STATIC_STATS = ["verified", "support", "24/7"];
-
-
-/* ─────────────────────────────────────────────────────────────
-   1. LIVE HERO STAT COUNTERS
-   ───────────────────────────────────────────────────────────── */
-
-/**
- * Fetches GET /api/orders/stats (public — no token needed).
- * Finds the "Services Done" .stat-num by its sibling .stat-label text,
- * adds SERVICES_BASE to the real completed count, then animates.
- *
- * "100% Verified" and "24/7 Support" are static trust badges
- * and are left exactly as written in the HTML.
- */
 async function fetchHeroStats() {
   try {
-    const res  = await fetch(`${API}/orders/stats`);
-    const data = await res.json();
-    if (!data.success) return;
+    const data = Core()
+      ? await Core().fetchDeduped(`${API}/orders/stats`, { ttlMs: 30000 })
+      : await fetch(`${API}/orders/stats`).then(r => r.json());
 
-    const realCompleted = data.stats.completed || 0;
-    const displayCount  = SERVICES_BASE + realCompleted;  // e.g. 500 + 6 = 506
-
-    /* Find the "Services Done" stat element by label text */
-    document.querySelectorAll(".hero-stat").forEach(stat => {
-      const label = stat.querySelector(".stat-label");
-      const num   = stat.querySelector(".stat-num");
-      if (!label || !num) return;
-
-      const labelText = label.textContent.toLowerCase();
-
-      /* Skip static trust-badge stats — never animate these */
-      if (STATIC_STATS.some(s => labelText.includes(s))) return;
-
-      if (labelText.includes("done") || labelText.includes("services")) {
-        /* Mark as handled so IntersectionObserver doesn't re-run it */
-        num.dataset.counted = "1";
-        /* Animate from 0 → displayCount with "+" suffix */
-        countUpTo(num, displayCount, "+", 1600);
-      }
-    });
-
-  } catch (err) {
-    /* Silent — hardcoded fallback values in HTML remain visible */
-    console.warn("fetchHeroStats: using fallback —", err.message);
-  }
+    if (!data?.success) return;
+    const displayCount = SERVICES_BASE + (data.stats?.completed || 0);
+    const num = el("heroServicesDoneCount");
+    if (num) {
+      num.dataset.counted = "1";
+      countUpTo(num, displayCount, "+", 1200);
+    }
+  } catch { /* silent fallback */ }
 }
 
-/**
- * Smooth count-up animation from 0 → target.
- * Uses ease-out cubic so it decelerates naturally.
- *
- * @param {HTMLElement} el        — the .stat-num element
- * @param {number}      target    — final number to land on
- * @param {string}      suffix    — appended after number e.g. "+" or "%"
- * @param {number}      duration  — animation length in ms
- */
-function countUpTo(el, target, suffix = "", duration = 1600) {
-  if (!el) return;
+function countUpTo(elem, target, suffix = "", duration = 1200) {
+  if (!elem) return;
   const startTime = performance.now();
-
   function step(now) {
-    const elapsed  = now - startTime;
-    const progress = Math.min(elapsed / duration, 1);
-    /* Ease-out cubic */
-    const eased    = 1 - Math.pow(1 - progress, 3);
-    const current  = Math.round(eased * target);
-
-    el.textContent = current + suffix;
-
-    /* Micro pop scale on each tick */
-    el.classList.add("counting");
-    setTimeout(() => el.classList.remove("counting"), 80);
-
+    const progress = Math.min((now - startTime) / duration, 1);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    elem.textContent = Math.round(eased * target) + suffix;
     if (progress < 1) requestAnimationFrame(step);
-    else el.textContent = target + suffix; /* lock exact final value */
+    else elem.textContent = target + suffix;
   }
-
   requestAnimationFrame(step);
 }
 
-/**
- * Parses a .stat-num element's existing text and runs countUpTo.
- * Used by IntersectionObserver for hardcoded stats like "100%".
- *
- * CRITICAL FIX — "24/7":
- *   raw = "24/7", suffix = "/7", target = 24
- *   We detect the slash and skip animation entirely, leaving
- *   the text exactly as "24/7" in the HTML.
- */
-function countUpElement(el, duration = 1400) {
-  if (!el || el.dataset.counted) return;
-
-  const raw    = el.textContent.trim();     /* e.g. "500+", "100%", "24/7" */
-  const suffix = raw.replace(/[\d,.]/g, ""); /* "+", "%", "/7" */
-
-  /* ── FIX: skip any stat that contains a slash — it's a ratio like 24/7 ── */
-  if (raw.includes("/")) {
-    el.dataset.counted = "1"; /* mark as done so observer detaches */
-    return;                   /* leave "24/7" exactly as written    */
-  }
-
-  const target = parseFloat(raw.replace(/[^0-9.]/g, "")) || 0;
-  if (!target) { el.dataset.counted = "1"; return; }
-
-  el.dataset.counted = "1";
-  countUpTo(el, target, suffix, duration);
-}
-
-/**
- * IntersectionObserver — triggers countUpElement when a .stat-num
- * enters the viewport for the first time.
- * fetchHeroStats() pre-marks "Services Done" with dataset.counted="1"
- * so the observer skips it (already animated with the live value).
- */
 function initStatCounters() {
-  const stats = document.querySelectorAll(".stat-num");
-  if (!stats.length) return;
-
+  const num = el("heroServicesDoneCount");
+  if (!num || num.dataset.counted) return;
   const observer = new IntersectionObserver(entries => {
     entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        countUpElement(entry.target);
-        observer.unobserve(entry.target); /* fire once then detach */
+      if (entry.isIntersecting && !num.dataset.counted) {
+        num.dataset.counted = "1";
+        countUpTo(num, SERVICES_BASE, "+", 1000);
+        observer.disconnect();
       }
     });
-  }, { threshold: 0.6 });
-
-  stats.forEach(s => observer.observe(s));
+  }, { threshold: 0.5 });
+  observer.observe(num);
 }
 
-/* Boot counters on DOM ready */
-document.addEventListener("DOMContentLoaded", initStatCounters);
+/* SERVICE QUICK PREVIEW POPUP */
+let _previewEl = null, _previewTimer = null, _previewVisible = false;
 
-
-/* ─────────────────────────────────────────────────────────────
-   3. BACK-TO-TOP BUTTON
-   ───────────────────────────────────────────────────────────── */
-(function initBackToTop() {
-  if (document.getElementById("backToTopBtn")) return;
-
-  const btn = document.createElement("button");
-  btn.id        = "backToTopBtn";
-  btn.innerHTML = "↑";
-  btn.setAttribute("aria-label", "Back to top");
-  btn.title     = "Back to top";
-  btn.onclick   = () => window.scrollTo({ top: 0, behavior: "smooth" });
-  document.body.appendChild(btn);
-
-  /* Throttled scroll — show after 400 px */
-  let ticking = false;
-  window.addEventListener("scroll", () => {
-    if (ticking) return;
-    ticking = true;
-    requestAnimationFrame(() => {
-      btn.classList.toggle("btt-visible", window.scrollY > 400);
-      ticking = false;
-    });
-  }, { passive: true });
-})();
-
-
-/* ─────────────────────────────────────────────────────────────
-   4. SERVICE CARD QUICK-PREVIEW POPUP
-   ─────────────────────────────────────────────────────────────
-   Uses position:fixed + getBoundingClientRect() — completely
-   immune to overflow, clip, scroll containers, z-index issues.
-   One shared element is reused across all cards.
-   ───────────────────────────────────────────────────────────── */
-
-let _previewEl      = null;  /* single shared DOM node          */
-let _previewTimer   = null;  /* hide-delay handle               */
-let _previewVisible = false; /* track visibility for scroll fix */
-
-/** Lazily create the shared popup and attach it to <body> */
 function _getPreviewEl() {
   if (!_previewEl) {
     _previewEl = document.createElement("div");
@@ -1818,134 +1932,354 @@ function _getPreviewEl() {
   return _previewEl;
 }
 
-/**
- * Populate popup content and reposition it over the card.
- * @param {HTMLElement} card     — hovered service card
- * @param {Object}      service  — service data object
- */
 function _showPreview(card, service) {
   clearTimeout(_previewTimer);
-
   const popup = _getPreviewEl();
   const total = service.finalPrice || service.basePrice || 0;
-  const docs  = (service.documents || []).slice(0, 5);
+  const docs = (service.documents || []).slice(0, 5);
 
   popup.innerHTML = `
-    <div class="svc-preview__name">${service.name}</div>
+    <div class="svc-preview__name">${escHtml(service.name)}</div>
     <div class="svc-preview__price">₹${total}</div>
     ${docs.length ? `
       <div class="svc-preview__docs-label">Required Documents</div>
       <div class="svc-preview__docs">
-        ${docs.map(d => `<span class="svc-preview__doc">${d}</span>`).join("")}
-        ${(service.documents?.length || 0) > 5
-          ? `<span class="svc-preview__doc">+${service.documents.length - 5} more</span>`
-          : ""}
+        ${docs.map(d => `<span class="svc-preview__doc">${escHtml(d)}</span>`).join("")}
+        ${(service.documents?.length || 0) > 5 ? `<span class="svc-preview__doc">+${service.documents.length - 5} more</span>` : ""}
       </div>` : ""}
-    <div class="svc-preview__hint">👆 Click to apply</div>
-  `;
+    <div class="svc-preview__hint">Click card to apply online</div>`;
 
   _repositionPreview(card, popup);
   popup.classList.add("visible");
   _previewVisible = true;
 }
 
-/**
- * Calculate viewport-relative coordinates.
- * Prefers ABOVE the card; falls back to BELOW if not enough room.
- */
 function _repositionPreview(card, popup) {
-  /* Temporarily render off-screen to measure size */
-  popup.style.visibility = "hidden";
-  popup.style.position   = "fixed";
-  popup.style.left       = "-9999px";
-  popup.style.top        = "-9999px";
-
-  const cardRect = card.getBoundingClientRect();
-  const popupW   = popup.offsetWidth  || 240;
-  const popupH   = popup.offsetHeight || 180;
-  const viewW    = window.innerWidth;
-  const viewH    = window.innerHeight;
-  const GAP      = 10;
-
-  /* Horizontal: centre over card, clamp to viewport edges */
-  let left = cardRect.left + cardRect.width / 2 - popupW / 2;
-  left = Math.max(8, Math.min(left, viewW - popupW - 8));
-
-  /* Vertical: above if space, else below */
-  let top;
-  const spaceAbove = cardRect.top;
-  const spaceBelow = viewH - cardRect.bottom;
-
-  if (spaceAbove >= popupH + GAP) {
-    top = cardRect.top - popupH - GAP;
-    popup.dataset.arrow = "down";
-  } else if (spaceBelow >= popupH + GAP) {
-    top = cardRect.bottom + GAP;
-    popup.dataset.arrow = "up";
-  } else {
-    /* Tight — pick whichever side has more room */
-    top = spaceAbove > spaceBelow
-      ? Math.max(8, cardRect.top - popupH - GAP)
-      : Math.min(cardRect.bottom + GAP, viewH - popupH - 8);
-    popup.dataset.arrow = spaceAbove > spaceBelow ? "down" : "up";
-  }
-
-  popup.style.left       = left + "px";
-  popup.style.top        = top  + "px";
-  popup.style.visibility = "";
+  const rect = card.getBoundingClientRect();
+  const popupW = 260;
+  const popupH = popup.offsetHeight || 160;
+  let left = Math.max(8, Math.min(rect.left + rect.width / 2 - popupW / 2, window.innerWidth - popupW - 8));
+  const top = rect.top >= popupH + 12 ? rect.top - popupH - 10 : Math.min(rect.bottom + 10, window.innerHeight - popupH - 8);
+  popup.style.left = left + "px";
+  popup.style.top = top + "px";
 }
 
-/**
- * Hide popup after a short delay.
- * The delay lets the cursor move from card edge → popup without flicker.
- */
 function _hidePreview() {
   _previewTimer = setTimeout(() => {
-    if (_previewEl) {
-      _previewEl.classList.remove("visible");
-      _previewVisible = false;
-    }
-  }, 100);
+    if (_previewEl) { _previewEl.classList.remove("visible"); _previewVisible = false; }
+  }, 90);
 }
 
-/** Cancel hide if cursor returns */
-function _cancelHide() { clearTimeout(_previewTimer); }
-
-/**
- * Attach hover and keyboard listeners to a service card.
- * Touch devices are skipped — tap directly opens the modal.
- * @param {HTMLElement} card
- * @param {Object}      service
- */
 function attachServicePreview(card, service) {
-  /* Skip on touch-primary devices */
   if (window.matchMedia("(hover: none)").matches) return;
-
   card.addEventListener("mouseenter", () => _showPreview(card, service));
   card.addEventListener("mouseleave", _hidePreview);
-
-  /* Keep popup alive when cursor moves onto it */
   const popup = _getPreviewEl();
-  popup.addEventListener("mouseenter", _cancelHide);
+  popup.addEventListener("mouseenter", () => clearTimeout(_previewTimer));
   popup.addEventListener("mouseleave", _hidePreview);
-
-  /* Keyboard accessibility */
-  card.setAttribute("tabindex", "0");
-  card.addEventListener("focus", () => _showPreview(card, service));
-  card.addEventListener("blur",  _hidePreview);
 }
 
-/* Reposition popup on scroll/resize so it doesn't drift */
-window.addEventListener("scroll", () => {
-  if (!_previewVisible || !_previewEl) return;
-  const hovered = document.querySelector(".service-card:hover");
-  if (hovered) _repositionPreview(hovered, _previewEl);
-  else         _hidePreview();
-}, { passive: true });
+window.addEventListener("scroll", () => { if (_previewVisible) _hidePreview(); }, { passive: true });
 
-window.addEventListener("resize", () => {
-  if (!_previewVisible || !_previewEl) return;
-  const hovered = document.querySelector(".service-card:hover");
-  if (hovered) _repositionPreview(hovered, _previewEl);
-  else         _hidePreview();
-}, { passive: true });
+// Shaadi / Marriage Cards showcase slider and direct order modal
+let allMarriageCards = [];
+let filteredMarriageCards = [];
+let activeCardSample = null;
+let pendingCardOrderId = null;
+let selectedCardMatterFiles = [];
+let sliderAutoPlaying = true;
+let sliderOffsetPx = 0;
+let sliderRafId = null;
+let sliderPausedByHover = false;
+
+function computeCardPriceTotal(card, qty) {
+  if (!card) return 0;
+  const q = Math.max(1, Number(qty) || 1);
+  const p = Math.max(0, Number(card.price) || 0);
+  if (card.priceUnit === "per 50 cards") return Math.round((p / 50) * q);
+  if (card.priceUnit === "per 100 cards") return Math.round((p / 100) * q);
+  return Math.round(p * q);
+}
+
+async function loadMarriageCards(force = false) {
+  const track = el("shaadiCardsTrack");
+  if (!track) return;
+  if (force) Core()?.invalidateCache("/cards");
+
+  try {
+    const data = Core()
+      ? await Core().fetchDeduped(`${API}/cards`, { ttlMs: force ? 0 : 20000 })
+      : await fetch(`${API}/cards`).then(r => r.json());
+
+    allMarriageCards = Array.isArray(data?.cards) ? data.cards : [];
+    filteredMarriageCards = [...allMarriageCards];
+    renderShaadiCardsSlider();
+  } catch (err) {
+    console.error("Load marriage cards error:", err);
+    track.innerHTML = `<div class="sc-empty-state">Marriage card samples will appear here once added by the shop owner.</div>`;
+  }
+}
+
+function filterMarriageCards(query = "") {
+  const q = String(query || "").trim().toLowerCase();
+  filteredMarriageCards = q
+    ? allMarriageCards.filter(c =>
+        `${c.title || ""} ${c.code || ""} ${c.actualSize || ""} ${c.paperFinish || ""} ${c.description || ""}`
+          .toLowerCase()
+          .includes(q)
+      )
+    : [...allMarriageCards];
+  sliderOffsetPx = 0;
+  renderShaadiCardsSlider();
+}
+
+function renderShaadiCardsSlider() {
+  const track = el("shaadiCardsTrack");
+  if (!track) return;
+  stopCardSliderLoop();
+
+  if (!filteredMarriageCards.length) {
+    track.style.transform = "translate3d(0,0,0)";
+    track.innerHTML = `<div class="sc-empty-state">No wedding card samples matched right now. Check back soon or contact +91 95468 53220.</div>`;
+    return;
+  }
+
+  const cardHtml = card => {
+    const stock = Number(card.stock) || 0;
+    const stockClass = stock <= 0 ? "out" : stock <= 100 ? "low" : "in";
+    const stockLabel = stock <= 0 ? "Out of Stock" : stock <= 100 ? `${stock} Left` : `${stock} In Stock`;
+    const thumb = resolveMediaURL(card.imageUrl, 720);
+
+    return `
+      <article class="sc-card" data-card-id="${card._id}" onclick="openCardModal('${card._id}')">
+        <div class="sc-card-media">
+          <img src="${thumb}" alt="${escHtml(card.title)}" loading="lazy" decoding="async">
+          <span class="sc-card-code-pill mono">${escHtml(card.code || "SC")}</span>
+          <span class="sc-card-stock-pill ${stockClass}">${stockLabel}</span>
+        </div>
+        <div class="sc-card-body">
+          <h3 class="sc-card-title">${escHtml(card.title)}</h3>
+          <div class="sc-card-meta">
+            <span class="sc-card-size-chip">${escHtml(card.actualSize)}</span>
+            <span>Min ${Math.max(100, Number(card.minOrderQty) || 100)}</span>
+          </div>
+          <div class="sc-card-footer">
+            <div class="sc-card-price mono">₹${Number(card.price || 0).toLocaleString("en-IN")} <small>${escHtml(card.priceUnit || "per card")}</small></div>
+            <span class="sc-card-cta">View &amp; Order</span>
+          </div>
+        </div>
+      </article>`;
+  };
+
+  // Duplicate list when >=2 items so horizontal ribbon wraps without visual jump
+  const shouldLoop = filteredMarriageCards.length >= 2;
+  const renderList = shouldLoop ? [...filteredMarriageCards, ...filteredMarriageCards] : filteredMarriageCards;
+  track.innerHTML = renderList.map(cardHtml).join("");
+  track.style.transform = "translate3d(0,0,0)";
+
+  const shell = el("shaadiSliderShell");
+  if (shell && !shell.dataset.bound) {
+    shell.dataset.bound = "1";
+    shell.addEventListener("mouseenter", () => { sliderPausedByHover = true; });
+    shell.addEventListener("mouseleave", () => { sliderPausedByHover = false; });
+    shell.addEventListener("touchstart", () => { sliderPausedByHover = true; }, { passive: true });
+    shell.addEventListener("touchend", () => { setTimeout(() => { sliderPausedByHover = false; }, 1400); }, { passive: true });
+  }
+
+  if (shouldLoop && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    startCardSliderLoop();
+  }
+}
+
+function getSliderHalfWidth() {
+  const track = el("shaadiCardsTrack");
+  if (!track || filteredMarriageCards.length < 2) return 0;
+  return track.scrollWidth / 2;
+}
+
+function startCardSliderLoop() {
+  stopCardSliderLoop();
+  let lastTs = performance.now();
+
+  const tick = now => {
+    const dt = Math.min(48, now - lastTs);
+    lastTs = now;
+    const track = el("shaadiCardsTrack");
+    if (track && sliderAutoPlaying && !sliderPausedByHover && filteredMarriageCards.length >= 2) {
+      const half = getSliderHalfWidth();
+      if (half > 0) {
+        sliderOffsetPx += dt * 0.045;
+        if (sliderOffsetPx >= half) sliderOffsetPx -= half;
+        track.style.transform = `translate3d(${-sliderOffsetPx.toFixed(2)}px, 0, 0)`;
+      }
+    }
+    sliderRafId = requestAnimationFrame(tick);
+  };
+  sliderRafId = requestAnimationFrame(tick);
+}
+
+function stopCardSliderLoop() {
+  if (sliderRafId) {
+    cancelAnimationFrame(sliderRafId);
+    sliderRafId = null;
+  }
+}
+
+function stepCardSlider(direction = 1) {
+  const track = el("shaadiCardsTrack");
+  if (!track || !filteredMarriageCards.length) return;
+  const step = 306 * direction;
+  const half = getSliderHalfWidth();
+  if (half > 0) {
+    sliderOffsetPx = (sliderOffsetPx + step + half) % half;
+    track.style.transition = "transform 0.42s cubic-bezier(0.16, 1, 0.3, 1)";
+    track.style.transform = `translate3d(${-sliderOffsetPx.toFixed(2)}px, 0, 0)`;
+    setTimeout(() => { if (track) track.style.transition = ""; }, 430);
+  }
+}
+
+function toggleCardAutoSlide() {
+  sliderAutoPlaying = !sliderAutoPlaying;
+  const btn = el("scAutoToggleBtn");
+  if (btn) btn.textContent = sliderAutoPlaying ? "❚❚" : "▶";
+}
+
+function openCardModal(cardId) {
+  const card = allMarriageCards.find(c => c._id === cardId);
+  if (!card) return;
+  activeCardSample = card;
+  selectedCardMatterFiles = [];
+  if (el("cardMatterFile")) el("cardMatterFile").value = "";
+  if (el("cardMatterFileLabel")) el("cardMatterFileLabel").textContent = "Attach wedding matter list / photos (optional)";
+  if (el("cardOrderNotes")) el("cardOrderNotes").value = "";
+
+  el("cardModalCode").textContent = card.code || "SC";
+  el("cardModalTitle").textContent = card.title;
+  el("cardModalSize").textContent = card.actualSize || "Standard";
+  const stock = Number(card.stock) || 0;
+  el("cardModalStock").textContent = stock > 0 ? `${stock} Available` : "Out of Stock";
+  el("cardModalPrice").textContent = `₹${Number(card.price || 0).toLocaleString("en-IN")} (${card.priceUnit || "per card"})`;
+  el("cardModalFinish").textContent = card.paperFinish || "Velvet Cardstock";
+  el("cardModalDesc").textContent = card.description || "Custom name, date & venue printing available with matching envelope.";
+
+  const gallery = (Array.isArray(card.galleryUrls) && card.galleryUrls.length)
+    ? card.galleryUrls
+    : [card.imageUrl];
+  const mainImg = el("cardModalMainImg");
+  if (mainImg) mainImg.src = resolveMediaURL(gallery[0], 1400);
+
+  const thumbs = el("cardModalThumbs");
+  if (thumbs) {
+    thumbs.innerHTML = gallery.length > 1
+      ? gallery.map((u, i) => `<img src="${resolveMediaURL(u, 360)}" class="${i === 0 ? "active" : ""}" onclick="selectCardThumb('${escHtml(u)}', this)" alt="View ${i + 1}">`).join("")
+      : "";
+  }
+
+  const minQty = Math.max(100, Number(card.minOrderQty) || 100);
+  const qtyInput = el("cardOrderQty");
+  if (qtyInput) {
+    qtyInput.min = minQty;
+    qtyInput.value = stock > 0 && stock < minQty ? stock : minQty;
+  }
+  recalcCardOrderTotal();
+
+  const submitBtn = el("cardOrderSubmitBtn");
+  if (submitBtn) {
+    submitBtn.disabled = stock <= 0;
+    submitBtn.textContent = stock <= 0 ? "Currently Out of Stock" : "Order This Card Now";
+  }
+
+  el("cardDetailModal")?.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+}
+
+function closeCardModal() {
+  el("cardDetailModal")?.classList.add("hidden");
+  document.body.style.overflow = "";
+  activeCardSample = null;
+}
+
+function selectCardThumb(rawUrl, thumbEl) {
+  const mainImg = el("cardModalMainImg");
+  if (mainImg) mainImg.src = resolveMediaURL(rawUrl, 1400);
+  document.querySelectorAll("#cardModalThumbs img").forEach(i => i.classList.remove("active"));
+  thumbEl?.classList.add("active");
+}
+
+function setCardOrderQty(qty) {
+  const inp = el("cardOrderQty");
+  if (inp) {
+    inp.value = qty;
+    recalcCardOrderTotal();
+  }
+}
+
+function recalcCardOrderTotal() {
+  if (!activeCardSample) return;
+  const qty = parseInt(el("cardOrderQty")?.value, 10) || 0;
+  const total = computeCardPriceTotal(activeCardSample, qty);
+  if (el("cardOrderTotal")) el("cardOrderTotal").textContent = `₹${total.toLocaleString("en-IN")}`;
+}
+
+function handleCardMatterFiles(fileList) {
+  selectedCardMatterFiles = Array.from(fileList || []).slice(0, 10);
+  const lbl = el("cardMatterFileLabel");
+  if (lbl) {
+    lbl.textContent = selectedCardMatterFiles.length
+      ? `${selectedCardMatterFiles.length} reference file(s) attached`
+      : "Attach wedding matter list / photos (optional)";
+  }
+}
+
+async function submitMarriageCardOrder() {
+  if (!activeCardSample) return;
+  if (!getToken()) {
+    pendingCardOrderId = activeCardSample._id;
+    closeCardModal();
+    openLoginModal();
+    return toast("Please sign in to place your card order", "warn");
+  }
+
+  const card = activeCardSample;
+  const qty = parseInt(el("cardOrderQty")?.value, 10) || 0;
+  const minQty = Math.max(100, Number(card.minOrderQty) || 100);
+  const stock = Number(card.stock) || 0;
+
+  if (stock <= 0) return toast("This card is currently out of stock", "error");
+  if (qty < minQty) return toast(`Minimum order is ${minQty} cards`, "warn");
+  if (qty > stock) return toast(`Only ${stock} cards available in stock`, "warn");
+
+  const run = async () => {
+    const btn = el("cardOrderSubmitBtn");
+    setBtnLoading(btn, true);
+    try {
+      const fd = new FormData();
+      fd.append("cardId", card._id);
+      fd.append("quantity", String(qty));
+      fd.append("printNotes", el("cardOrderNotes")?.value.trim() || "");
+      selectedCardMatterFiles.forEach(f => fd.append("documents", f));
+
+      const res = await fetch(`${API}/orders/create-card`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: fd
+      });
+      const data = await res.json();
+      if (!data.success) {
+        return toast(data.message || "Could not place card order", "error");
+      }
+
+      toast("Shaadi card order placed! Check My Applications for updates.", "success");
+      Core()?.invalidateCache("/orders/");
+      closeCardModal();
+      loadMarriageCards(true);
+      switchToDashboard();
+    } catch {
+      toast("Network error placing order", "error");
+    } finally {
+      setBtnLoading(btn, false, "Order This Card Now");
+    }
+  };
+
+  return Core() ? Core().runExclusive(`card:order:${card._id}`, run) : run();
+}

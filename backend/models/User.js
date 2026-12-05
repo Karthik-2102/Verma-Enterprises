@@ -1,9 +1,7 @@
 const mongoose = require("mongoose");
 
 /* User Schema */
-
 const userSchema = new mongoose.Schema({
-
     name: {
         type: String,
         required: true,
@@ -25,22 +23,28 @@ const userSchema = new mongoose.Schema({
 
     role: {
         type: String,
+        enum: ["user", "admin"],
         default: "user"
-    }
+    },
 
+    failedLoginAttempts: {
+        type: Number,
+        default: 0
+    },
+
+    lockUntil: {
+        type: Date,
+        default: null
+    },
+
+    lastLoginAt: {
+        type: Date,
+        default: null
+    }
 }, {
     timestamps: true
 });
 
-/* Prevent Model Overwrite */
-
-const User =
-
-mongoose.models.User ||
-
-mongoose.model(
-    "User",
-    userSchema
-);
+const User = mongoose.models.User || mongoose.model("User", userSchema);
 
 module.exports = User;

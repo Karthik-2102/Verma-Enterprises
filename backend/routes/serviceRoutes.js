@@ -1,8 +1,6 @@
 const express = require("express");
 const router = express.Router();
 const Service = require("../models/Service");
-const ActivityLog = require("../models/ActivityLog");
-const User = require("../models/User");
 
 const authMiddleware = require("../middleware/authMiddleware");
 const adminMiddleware = require("../middleware/adminMiddleware");
@@ -25,7 +23,8 @@ router.get("/", async (req, res) => {
             ];
         }
 
-        const services = await Service.find(filter).sort({ createdAt: -1 });
+        const services = await Service.find(filter).sort({ createdAt: -1 }).lean();
+        res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
         res.json(services);
     } catch (err) {
         console.error(err);
@@ -70,15 +69,6 @@ router.post("/create", authMiddleware, adminMiddleware, async (req, res) => {
             category: category || "Government Services"
         });
 
-        /* Log Activity */
-        const admin = await User.findById(req.user.id);
-        await ActivityLog.create({
-            admin: req.user.id,
-            adminName: admin?.name || "Admin",
-            action: `Added service: ${name}`,
-            category: "service"
-        });
-
         res.json({ success: true, service });
     } catch (err) {
         console.error(err);
@@ -117,15 +107,6 @@ router.put("/update/:id", authMiddleware, adminMiddleware, async (req, res) => {
             return res.status(404).json({ success: false, message: "Service not found" });
         }
 
-        /* Log Pricing Update Activity */
-        const admin = await User.findById(req.user.id);
-        await ActivityLog.create({
-            admin: req.user.id,
-            adminName: admin?.name || "Admin",
-            action: `Updated service: ${name} (₹${(applicationCharge || basePrice || 0) + (serviceCharge || 0)} total)`,
-            category: "pricing"
-        });
-
         res.json({ success: true, service: updatedService });
     } catch (err) {
         console.error(err);
@@ -136,16 +117,7 @@ router.put("/update/:id", authMiddleware, adminMiddleware, async (req, res) => {
 /* Delete Service (Admin Only) */
 router.delete("/delete/:id", authMiddleware, adminMiddleware, async (req, res) => {
     try {
-        const service = await Service.findByIdAndDelete(req.params.id);
-
-        /* Log Deletion Activity */
-        const admin = await User.findById(req.user.id);
-        await ActivityLog.create({
-            admin: req.user.id,
-            adminName: admin?.name || "Admin",
-            action: `Deleted service: ${service?.name || req.params.id}`,
-            category: "service"
-        });
+        await Service.findByIdAndDelete(req.params.id);
 
         res.json({ success: true });
     } catch (err) {

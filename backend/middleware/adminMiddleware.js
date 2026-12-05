@@ -1,50 +1,50 @@
 const jwt = require("jsonwebtoken");
+const User = require("../models/User");
+const { isAllowedAdminIdentifier } = require("../utils/securityHelpers");
 
-const authMiddleware = (req, res, next) => {
+function extractToken(req) {
+    const raw = req.headers?.authorization || "";
+    return raw.startsWith("Bearer ") ? raw.slice(7).trim() : raw.trim();
+}
 
-    /* Authentication Token Extraction */
-    const token =
-        req.headers.authorization;
+/**
+ * Strictly restricts route access to authenticated administrator/owner accounts.
+ */
+const adminMiddleware = async (req, res, next) => {
+    const token = extractToken(req);
 
     if (!token) {
-
         return res.status(401).json({
             success: false,
-            message: "No token provided"
+            message: "Authentication required"
         });
-
     }
 
     try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        const user = await User.findById(decoded.id).select("_id role name identifier").lean();
 
-        /* Authentication Token Verification */
-        const decoded =
-            jwt.verify(
-                token,
-                process.env.JWT_SECRET
-            );
+        if (!user || String(user.role).toLowerCase() !== "admin" || !isAllowedAdminIdentifier(user.identifier)) {
+            return res.status(403).json({
+                success: false,
+                message: "Forbidden: Administrator access only"
+            });
+        }
 
-        /* Authenticated User Context */
-        req.user = decoded;
+        req.user = {
+            id: String(user._id),
+            role: user.role,
+            name: user.name,
+            identifier: user.identifier
+        };
 
         next();
-
-    }
-
-    catch (err) {
-
-        console.error(
-            "Authentication Error:",
-            err.message || err
-        );
-
+    } catch (err) {
         return res.status(403).json({
             success: false,
-            message: "Invalid or expired token"
+            message: "Invalid or expired admin token"
         });
-
     }
-
 };
 
-module.exports = authMiddleware;
+module.exports = adminMiddleware;

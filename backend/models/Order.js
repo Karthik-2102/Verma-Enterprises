@@ -1,6 +1,5 @@
 const mongoose = require("mongoose");
 
-/* Order Timeline Stages */
 const TIMELINE_STAGES = [
     "Order Placed",
     "Documents Verified",
@@ -9,18 +8,52 @@ const TIMELINE_STAGES = [
     "Completed"
 ];
 
-const orderSchema = new mongoose.Schema({
+const CARD_TIMELINE_STAGES = [
+    "Order Placed",
+    "Design Proof",
+    "Printing",
+    "Ready for Delivery",
+    "Completed"
+];
 
+const ALL_TIMELINE_STAGES = Array.from(new Set([...TIMELINE_STAGES, ...CARD_TIMELINE_STAGES]));
+
+const orderSchema = new mongoose.Schema({
     user: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "User",
         required: true
     },
 
+    orderType: {
+        type: String,
+        enum: ["service", "marriage-card"],
+        default: "service"
+    },
+
     service: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Service",
-        required: true
+        default: null
+    },
+
+    card: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "MarriageCard",
+        default: null
+    },
+
+    cardOrderDetails: {
+        cardTitle:   { type: String, default: "" },
+        cardCode:    { type: String, default: "" },
+        actualSize:  { type: String, default: "" },
+        paperFinish: { type: String, default: "" },
+        imageUrl:    { type: String, default: "" },
+        quantity:    { type: Number, default: 0 },
+        unitPrice:   { type: Number, default: 0 },
+        priceUnit:   { type: String, default: "per card" },
+        totalPrice:  { type: Number, default: 0 },
+        printNotes:  { type: String, default: "" }
     },
 
     files: [{
@@ -32,20 +65,22 @@ const orderSchema = new mongoose.Schema({
         default: ""
     },
 
+    finalWorkFiles: [{
+        type: String
+    }],
+
     status: {
         type: String,
         enum: ["pending", "completed", "rejected"],
         default: "pending"
     },
 
-    /* Timeline Stage Tracking */
     timelineStage: {
         type: String,
-        enum: TIMELINE_STAGES,
+        enum: ALL_TIMELINE_STAGES,
         default: "Order Placed"
     },
 
-    /* Timeline History with Timestamps */
     timelineHistory: [{
         stage: { type: String },
         updatedAt: { type: Date, default: Date.now }
@@ -55,15 +90,14 @@ const orderSchema = new mongoose.Schema({
         type: String,
         default: ""
     }
-
 }, {
     timestamps: true
 });
 
-/* Performance Indexes */
 orderSchema.index({ user: 1 });
 orderSchema.index({ status: 1 });
 orderSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model("Order", orderSchema);
 module.exports.TIMELINE_STAGES = TIMELINE_STAGES;
+module.exports.CARD_TIMELINE_STAGES = CARD_TIMELINE_STAGES;

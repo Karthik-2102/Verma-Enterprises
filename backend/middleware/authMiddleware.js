@@ -1,55 +1,46 @@
 const jwt = require("jsonwebtoken");
+const User = require("../models/User");
 
-const authMiddleware = (req, res, next) => {
+function extractToken(req) {
+    const raw = req.headers?.authorization || "";
+    return raw.startsWith("Bearer ") ? raw.slice(7).trim() : raw.trim();
+}
 
-    /* Read token from request header */
-
-    const token =
-    req.headers.authorization;
+const authMiddleware = async (req, res, next) => {
+    const token = extractToken(req);
 
     if (!token) {
-
         return res.status(401).json({
-
             success: false,
-
-            message:
-            "No token provided ❌"
-
+            message: "Authentication required"
         });
-
     }
 
     try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        const user = await User.findById(decoded.id).select("_id role name identifier").lean();
 
-        /* Verify JWT token */
+        if (!user) {
+            return res.status(401).json({
+                success: false,
+                message: "Account no longer active"
+            });
+        }
 
-        const decoded =
-        jwt.verify(token, process.env.JWT_SECRET)
-
-        /* Attach user data to request */
-
-        req.user =
-        decoded;
+        req.user = {
+            id: String(user._id),
+            role: user.role,
+            name: user.name,
+            identifier: user.identifier
+        };
 
         next();
-
-    }
-
-    catch (err) {
-
+    } catch (err) {
         return res.status(401).json({
-
             success: false,
-
-            message:
-            "Invalid token ❌"
-
+            message: "Invalid or expired token"
         });
-
     }
-
 };
 
-module.exports =
-authMiddleware;
+module.exports = authMiddleware;

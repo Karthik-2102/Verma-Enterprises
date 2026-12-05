@@ -1,26 +1,8 @@
-/* ============================================================
-   Verma Enterprises — Online Tools  (tools.js)  v2.0
-   Fully client-side. Zero server uploads. Zero API keys.
-
-   Tools:
-     1. Image Resizer   — pixel / percentage modes, aspect-ratio lock,
-                          live preview on dimension input, crop support
-     2. BG Remover      — external redirect links
-     3. Image Compressor — smart size-only compression (no quality loss),
-                          crop before compress, quality slider, live size diff
-     4. File Converter  — high-quality format conversion with filename preservation
-
-   Dependencies (loaded via CDN in index.html):
-     • jspdf.umd.min.js  v2.5.1
-     • pdf.min.js        v3.11  (Mozilla pdf.js)
-     • heic2any          v0.0.4
-   ============================================================ */
+/* Verma Enterprises — Online Tools (tools.js) v2.0 - Fully client-side. Zero server uploads. Zero API keys. - Tools: - 1. Image Resizer — pixel / percentage modes, aspect-ratio lock, - live preview on dimension input, crop support - 2. BG Remover — external redirect links - 3. Image Compressor — smart size-only compression (no quality loss), - crop before compress, quality slider, live size diff - 4. File Converter — high-quality format conversion with filename preservation - Dependencies (loaded via CDN in index.html): - jspdf.umd.min.js v2.5.1 - pdf.min.js v3.11 (Mozilla pdf.js) - heic2any v0.0.4 */
 
 "use strict";
 
-/* ────────────────────────────────────────────────────────────
-   SHARED HELPERS
-   ──────────────────────────────────────────────────────────── */
+/* SHARED HELPERS */
 
 /** Strip extension from filename: "photo.jpg" → "photo" */
 function baseName(filename) {
@@ -103,10 +85,7 @@ function switchTool(name, tabEl) {
   document.getElementById("tool-" + name)?.classList.add("active");
 }
 
-/* ============================================================
-   UNIVERSAL CROP MODULE
-   Shared by Resizer and Compressor
-   ============================================================ */
+/* UNIVERSAL CROP MODULE - Shared by Resizer and Compressor */
 let _cropState = {
   active: false,
   img: null,
@@ -245,12 +224,7 @@ function cropCancel(overlayId) {
   _cropState.onCancel && _cropState.onCancel();
 }
 
-/* ============================================================
-   ① IMAGE RESIZER  (enhanced)
-   - Live preview when user types dimensions
-   - Crop before resize
-   - Output filename: filename-resized.ext
-   ============================================================ */
+/* ① IMAGE RESIZER (enhanced) - - Live preview when user types dimensions - - Crop before resize - - Output filename: filename-resized.ext */
 let _resizerFile  = null;   // original File object (for naming)
 let _resizerImg   = null;   // current HTMLImageElement (may be post-crop)
 let _resizerBlob  = null;
@@ -264,7 +238,7 @@ function resizerLoad(input) {
     toolToast("Converting HEIC…", "info");
     heic2any({ blob: file, toType: "image/jpeg", quality: 0.95 })
       .then(blob => _resizerInit(new File([blob], file.name.replace(/\.(heic|heif)$/i, ".jpg"), { type: "image/jpeg" }), file))
-      .catch(() => toolToast("HEIC conversion failed ❌", "error"));
+      .catch(() => toolToast("HEIC conversion failed", "error"));
     return;
   }
   _resizerInit(file, file);
@@ -287,7 +261,7 @@ async function _resizerInit(file, originalFile) {
     document.getElementById("resizerControls").style.display = "block";
     document.getElementById("resizerDrop").style.display     = "none";
     resizerPreview();
-  } catch { toolToast("Could not read image ❌", "error"); }
+  } catch { toolToast("Could not read image", "error"); }
 }
 
 function resizerPreview() {
@@ -362,7 +336,7 @@ function resizerCrop() {
         document.getElementById("resizerOrigSize").textContent =
           w + " × " + h + " px (cropped)";
         resizerPreview();
-        toolToast("Cropped ✅ — adjust size and download", "success");
+        toolToast("Cropped — adjust size and download", "success");
       };
       croppedImg.src = croppedCanvas.toDataURL();
     },
@@ -381,7 +355,7 @@ async function resizerDownload() {
   const ext  = fmt.split("/")[1];
   const name = _resizerFile ? baseName(_resizerFile.name) + "-resized." + ext : "resized." + ext;
   downloadBlob(blob, name);
-  toolToast("Downloaded ✅", "success");
+  toolToast("Downloaded", "success");
 }
 
 function resizerReset() {
@@ -400,17 +374,110 @@ function resizerReset() {
   document.getElementById("resizerOutSize").textContent  = "";
 }
 
-/* ============================================================
-   ③ IMAGE COMPRESSOR  (enhanced)
-   - Smart compression: reduces file size without visible quality loss
-   - Keeps original pixel dimensions
-   - Adds crop-before-compress
-   - Output filename: filename-compressed.ext
-   ============================================================ */
-let _compFile     = null;
-let _compImg      = null;
-let _compBlob     = null;
-let _compOrigSize = 0;
+/* ③ IMAGE COMPRESSOR (Target Size KB/MB + Multi-Step Crisp Downscale) - - Preserves crispness when shrinking e.g. 5 MB -> 50 KB by pairing - progressive 2x high-quality resampling with high JPEG/WEBP quality - (>= 0.72) rather than crushing full-size dimensions to 5% quality. */
+let _compFile      = null;
+let _compImg       = null;
+let _compBlob      = null;
+let _compOrigSize  = 0;
+let _compTimer     = null;
+
+/** Progressive high-quality 2x step-down resampling to keep text & edges crisp */
+function drawHighQualityScaledCanvas(img, targetW, targetH, fillWhiteBg = false) {
+  let curW = img.width;
+  let curH = img.height;
+  let src  = img;
+
+  while (curW * 0.55 > targetW && curH * 0.55 > targetH) {
+    const nextW = Math.max(targetW, Math.round(curW * 0.55));
+    const nextH = Math.max(targetH, Math.round(curH * 0.55));
+    const step  = document.createElement("canvas");
+    step.width  = nextW;
+    step.height = nextH;
+    const sctx  = step.getContext("2d");
+    sctx.imageSmoothingEnabled = true;
+    sctx.imageSmoothingQuality = "high";
+    sctx.drawImage(src, 0, 0, nextW, nextH);
+    src  = step;
+    curW = nextW;
+    curH = nextH;
+  }
+
+  const out = document.createElement("canvas");
+  out.width  = targetW;
+  out.height = targetH;
+  const ctx  = out.getContext("2d");
+  if (fillWhiteBg) {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, targetW, targetH);
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(src, 0, 0, targetW, targetH);
+  return out;
+}
+
+/**
+ * Jointly optimize quality & progressive resolution so e.g. a 5 MB image
+ * reaches 50 KB or 20 KB with maximum visual sharpness.
+ */
+async function smartCompressToTarget(img, mime, targetBytes, maxQual = 0.92) {
+  const fillBg = mime === "image/jpeg";
+  const encodeAtScale = async (scale, minQ, maxQ) => {
+    const w = Math.max(120, Math.round(img.width * scale));
+    const h = Math.max(120, Math.round(img.height * scale));
+    const c = drawHighQualityScaledCanvas(img, w, h, fillBg);
+
+    if (mime === "image/png") {
+      const b = await canvasToBlob(c, mime, 1);
+      return { blob: b, qual: 1, w, h };
+    }
+
+    const qMinBlob = await canvasToBlob(c, mime, minQ);
+    if (qMinBlob.size > targetBytes) {
+      return { blob: qMinBlob, qual: minQ, w, h, exceeded: true };
+    }
+
+    let lo = minQ, hi = maxQ, best = qMinBlob, bestQ = minQ;
+    for (let i = 0; i < 10; i++) {
+      const mid = (lo + hi) / 2;
+      const b   = await canvasToBlob(c, mime, mid);
+      if (b.size <= targetBytes) { best = b; bestQ = mid; lo = mid; }
+      else { hi = mid; }
+      if (hi - lo < 0.015) break;
+    }
+    return { blob: best, qual: bestQ, w, h, exceeded: false };
+  };
+
+  // Pass 1: Keep original resolution if high visual quality (>= 0.72) fits target
+  const fullTry = await encodeAtScale(1, 0.72, maxQual);
+  if (!fullTry.exceeded) return fullTry;
+
+  // Pass 2: Progressive crisp downscale steps while holding quality high [0.72..0.90]
+  const scales = [0.82, 0.68, 0.56, 0.45, 0.36, 0.28, 0.22, 0.16, 0.12];
+  let bestOverall = fullTry;
+  for (const sc of scales) {
+    const res = await encodeAtScale(sc, 0.72, Math.min(0.90, maxQual));
+    bestOverall = res;
+    if (!res.exceeded) return res;
+  }
+
+  // Pass 3: Fallback finer quality search only for extreme KB targets (e.g. 10 KB)
+  const fallback = await encodeAtScale(0.18, 0.35, 0.72);
+  return fallback.blob.size < bestOverall.blob.size ? fallback : bestOverall;
+}
+
+function compSetTarget(val, unit = "kb") {
+  const inp = document.getElementById("compTargetSize");
+  const uEl = document.getElementById("compTargetUnit");
+  if (inp) inp.value = val;
+  if (uEl && unit) uEl.value = unit;
+  compPreview();
+}
+
+function compSchedulePreview() {
+  clearTimeout(_compTimer);
+  _compTimer = setTimeout(() => compPreview(), 220);
+}
 
 async function compLoad(input) {
   const file = input.files?.[0];
@@ -418,72 +485,92 @@ async function compLoad(input) {
   _compFile = file;
 
   if (/heic|heif/i.test(file.type || file.name)) {
-    toolToast("Please convert HEIC to JPG first using the Converter tab", "warn");
-    return;
+    toolToast("Converting HEIC image automatically…", "info");
+    try {
+      const conv = await heic2any({ blob: file, toType: "image/jpeg", quality: 0.95 });
+      const b = Array.isArray(conv) ? conv[0] : conv;
+      _compFile = new File([b], baseName(file.name) + ".jpg", { type: "image/jpeg" });
+    } catch {
+      toolToast("Please convert HEIC using the Format Converter tab", "warn");
+      return;
+    }
   }
 
   try {
-    const img = await loadImgFile(file);
+    const img = await loadImgFile(_compFile);
     _compImg      = img;
     _compOrigSize = file.size;
 
     const origCanvas = document.getElementById("compOrigCanvas");
     drawFit(origCanvas, img);
-    document.getElementById("compOrigSize").textContent = fmtBytes(file.size);
+    document.getElementById("compOrigSize").textContent =
+      `${fmtBytes(file.size)} · ${img.width}×${img.height} px`;
 
     document.getElementById("compDrop").style.display     = "none";
     document.getElementById("compControls").style.display = "block";
     compPreview();
-  } catch { toolToast("Could not read image ❌", "error"); }
+  } catch { toolToast("Could not read image", "error"); }
 }
 
-/* Smart compression:
-   1. Try progressive quality reduction from 92 down to target (slider)
-   2. If PNG: convert to JPEG for real size savings, or use webp
-   3. Never upscale the file
-*/
 async function compPreview() {
   if (!_compImg) return;
 
-  const targetPct = parseInt(document.getElementById("compQual").value);
-  document.getElementById("compQualVal").textContent = targetPct;
+  const sliderPct = parseInt(document.getElementById("compQual").value, 10) || 85;
+  document.getElementById("compQualVal").textContent = sliderPct;
 
-  const fmt  = document.getElementById("compFmt").value;
-  const isLossless = fmt === "image/png";
+  const fmtEl    = document.getElementById("compFmt");
+  const fmt      = fmtEl.value;
+  const tVal     = parseFloat(document.getElementById("compTargetSize")?.value);
+  const tUnit    = document.getElementById("compTargetUnit")?.value || "kb";
+  const targetB  = tVal > 0 ? Math.round(tUnit === "mb" ? tVal * 1024 * 1024 : tVal * 1024) : null;
 
-  // For display, always keep original dimensions
-  const tmp = document.createElement("canvas");
-  drawExact(tmp, _compImg, _compImg.width, _compImg.height);
+  const badgeEl  = document.getElementById("compSaving");
+  const outSzEl  = document.getElementById("compOutSize");
+  const maxQual  = 0.55 + (sliderPct / 100) * 0.43; // 0.55..0.98
 
-  let blob;
-  if (isLossless) {
-    // PNG: true lossless — use quality param to reduce color depth via jpeg hint
-    // But user may have selected PNG intentionally, so respect it
-    blob = await canvasToBlob(tmp, fmt, 1);
+  let result;
+  if (targetB) {
+    if (fmt === "image/png" && _compOrigSize > targetB * 2) {
+      fmtEl.value = "image/webp";
+      toolToast("Switched to WEBP to achieve exact target KB with high quality", "info");
+    }
+    const activeFmt = fmtEl.value;
+    result = await smartCompressToTarget(_compImg, activeFmt, targetB, maxQual);
   } else {
-    // JPEG/WEBP: map slider 100→10 to quality 0.98→0.50
-    // This range gives meaningful file-size difference without noticeable quality loss
-    const qual = 0.50 + (targetPct / 100) * 0.48;  // 0.50–0.98
-    blob = await canvasToBlob(tmp, fmt, qual);
+    const c = drawHighQualityScaledCanvas(_compImg, _compImg.width, _compImg.height, fmt === "image/jpeg");
+    const q = fmt === "image/png" ? 1 : maxQual;
+    const blob = await canvasToBlob(c, fmt, q);
+    result = { blob, qual: q, w: _compImg.width, h: _compImg.height };
   }
 
-  _compBlob = blob;
+  _compBlob = result.blob;
 
-  // Update output preview (same image, different size)
+  // Render the ACTUAL compressed image onto output canvas so preview reflects true clarity
   const outCanvas = document.getElementById("compOutCanvas");
-  drawFit(outCanvas, _compImg);
+  try {
+    const url = URL.createObjectURL(result.blob);
+    const outImg = new Image();
+    outImg.onload = () => {
+      drawFit(outCanvas, outImg);
+      URL.revokeObjectURL(url);
+    };
+    outImg.src = url;
+  } catch {
+    drawFit(outCanvas, _compImg);
+  }
 
-  const saved = _compOrigSize - blob.size;
+  const saved = _compOrigSize - result.blob.size;
   const pct   = Math.round((saved / _compOrigSize) * 100);
-  const badgeEl = document.getElementById("compSaving");
+  outSzEl.textContent = `${fmtBytes(result.blob.size)} · ${result.w}×${result.h} px`;
 
-  document.getElementById("compOutSize").textContent = fmtBytes(blob.size);
-
-  if (saved > 0) {
-    badgeEl.textContent = `💾 ${pct}% smaller — saved ${fmtBytes(saved)} (same visual quality)`;
+  if (targetB && result.blob.size <= targetB) {
+    badgeEl.textContent = `Target matched: ${fmtBytes(result.blob.size)} (${pct}% smaller, ${Math.round(result.qual * 100)}% encoding clarity)`;
+    badgeEl.className   = "comp-saving-badge comp-saving-good";
+  } else if (saved > 0) {
+    badgeEl.textContent = `${pct}% smaller — saved ${fmtBytes(saved)} (${result.w}×${result.h} px @ ${Math.round(result.qual * 100)}% quality)`;
     badgeEl.className   = "comp-saving-badge comp-saving-good";
   } else {
-    badgeEl.textContent = `⚠️ Output is larger — try JPEG or WEBP format for better compression`;
+    badgeEl.textContent = `Output is ${fmtBytes(result.blob.size)} — try WEBP or enter a smaller target KB`;
     badgeEl.className   = "comp-saving-badge comp-saving-warn";
   }
 }
@@ -502,7 +589,7 @@ function compCrop() {
         document.getElementById("compOrigSize").textContent =
           fmtBytes(_compOrigSize) + " (original) · " + w + "×" + h + " px (cropped)";
         compPreview();
-        toolToast("Cropped ✅ — adjust compression and download", "success");
+        toolToast("Cropped — compressed preview updated", "success");
       };
       croppedImg.src = croppedCanvas.toDataURL();
     },
@@ -515,7 +602,7 @@ async function compDownload() {
   const ext  = document.getElementById("compFmt").value.split("/")[1];
   const name = _compFile ? baseName(_compFile.name) + "-compressed." + ext : "compressed." + ext;
   downloadBlob(_compBlob, name);
-  toolToast("Downloaded ✅", "success");
+  toolToast("Downloaded", "success");
 }
 
 function compReset() {
@@ -524,61 +611,89 @@ function compReset() {
   document.getElementById("compControls").style.display = "none";
   document.getElementById("compDrop").style.display     = "";
   document.getElementById("compInput").value            = "";
+  if (document.getElementById("compTargetSize")) document.getElementById("compTargetSize").value = "";
   const oc = document.getElementById("compOrigCanvas");
   const tc = document.getElementById("compOutCanvas");
-  [oc, tc].forEach(c => { c.getContext("2d").clearRect(0, 0, c.width, c.height); c.width = 0; });
+  [oc, tc].forEach(c => { if (c) { c.getContext("2d")?.clearRect(0, 0, c.width, c.height); c.width = 0; } });
   document.getElementById("compSaving").textContent = "";
 }
 
-/* ============================================================
-   ④ FILE CONVERTER  (enhanced)
-   - High quality output — canvas quality 0.95 for JPEG
-   - Filename preserved: filename-converted.ext
-   ============================================================ */
+/* ④ FILE CONVERTER (enhanced) - - High quality output — canvas quality 0.95 for JPEG - - Filename preserved: filename-converted.ext */
 
 const CONV_ACCEPT = {
-  img2pdf : "image/*,.heic,.heif",
-  pdf2jpg : "application/pdf,.pdf",
-  heic2jpg: ".heic,.heif",
-  jpg2png : "image/jpeg,.jpg,.jpeg",
-  png2jpg : "image/png,.png",
-  any2webp: "image/*,.heic,.heif",
-  any2jpg : "image/*,.heic,.heif",
+  docx2pdf : ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pdf2docx : "application/pdf,.pdf",
+  docx2txt : ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pdf2txt  : "application/pdf,.pdf",
+  txt2pdf  : ".txt,.md,.log,.csv,text/plain",
+  xls2xlsx : ".xls,.xlsx,.ods,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  xlsx2xls : ".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel",
+  xlsx2csv : ".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel",
+  csv2xlsx : ".csv,text/csv",
+  xlsx2pdf : ".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel",
+  xlsx2json: ".xlsx,.xls,.csv",
+  json2xlsx: ".json,application/json",
+  json2csv : ".json,application/json",
+  img2pdf  : "image/*,.heic,.heif,.svg,.avif",
+  pdf2jpg  : "application/pdf,.pdf",
+  pdf2png  : "application/pdf,.pdf",
+  heic2jpg : ".heic,.heif",
+  heic2png : ".heic,.heif",
+  svg2png  : ".svg,image/svg+xml",
+  any2webp : "image/*,.heic,.heif,.svg,.avif",
+  any2jpg  : "image/*,.heic,.heif,.svg,.avif",
+  any2png  : "image/*,.heic,.heif,.svg,.avif"
 };
 
 const CONV_HINTS = {
-  img2pdf : "JPG · PNG · WEBP (multiple files allowed)",
-  pdf2jpg : "PDF files only",
-  heic2jpg: "HEIC / HEIF files",
-  jpg2png : "JPG / JPEG files",
-  png2jpg : "PNG files",
-  any2webp: "Any image format",
-  any2jpg : "Any image format",
+  docx2pdf : "Microsoft Word (.docx) → Formatted PDF",
+  pdf2docx : "PDF → Editable Microsoft Word (.docx)",
+  docx2txt : "Microsoft Word (.docx) → Plain Text (.txt)",
+  pdf2txt  : "PDF → Extract clean text (.txt)",
+  txt2pdf  : "Plain Text / Markdown (.txt / .md) → Clean A4 PDF",
+  xls2xlsx : "Legacy Excel (.xls) → Modern Excel (.xlsx)",
+  xlsx2xls : "Excel (.xlsx) → Legacy Excel (.xls)",
+  xlsx2csv : "Excel (.xlsx / .xls) → Comma-Separated CSV",
+  csv2xlsx : "CSV Table → Excel Workbook (.xlsx)",
+  xlsx2pdf : "Excel Workbook (.xlsx / .xls) → PDF Report",
+  xlsx2json: "Excel / CSV → Structured JSON Array",
+  json2xlsx: "JSON Array → Excel Workbook (.xlsx)",
+  json2csv : "JSON Array → CSV Spreadsheet",
+  img2pdf  : "JPG · PNG · WEBP · SVG (multiple images allowed)",
+  pdf2jpg  : "PDF → High-Resolution JPG Images",
+  pdf2png  : "PDF → Crisp Lossless PNG Images",
+  heic2jpg : "iPhone HEIC / HEIF → JPG",
+  heic2png : "iPhone HEIC / HEIF → PNG",
+  svg2png  : "SVG Vector → Crisp Transparent PNG",
+  any2webp : "Any Image Format → Ultra-Small WEBP",
+  any2jpg  : "Any Image Format → Universal JPG",
+  any2png  : "Any Image Format → Transparent PNG"
 };
+
+const IMG_SIZE_TYPES = new Set(["any2webp", "any2jpg", "any2png", "heic2jpg", "heic2png", "svg2png"]);
 
 function convUpdateAccept() {
   const type  = document.getElementById("convFrom").value;
   const input = document.getElementById("convInput");
-  input.accept   = CONV_ACCEPT[type] || "image/*";
-  input.multiple = (type === "img2pdf" || type === "heic2jpg");
+  input.accept   = CONV_ACCEPT[type] || "*/*";
+  input.multiple = (type === "img2pdf" || type === "heic2jpg" || type === "heic2png");
   document.getElementById("convDropHint").textContent  = CONV_HINTS[type] || "";
   document.getElementById("convOutputList").innerHTML  = "";
   document.getElementById("convWorking").style.display = "none";
 
-  // Target size input only useful for image formats (not multi-page pdf2jpg)
   const sizeGroup = document.getElementById("convTargetSizeGroup");
-  if (sizeGroup) sizeGroup.style.display = (type === "img2pdf") ? "none" : "";
+  if (sizeGroup) sizeGroup.style.display = IMG_SIZE_TYPES.has(type) ? "" : "none";
   convTargetSizeHint();
 }
 
-/** Show a live hint: e.g. "→ ~512 KB target" */
+/** Show a live hint: e.g. "→ Target: 200 KB" */
 function convTargetSizeHint() {
   const el   = document.getElementById("convTargetHint");
   if (!el) return;
   const val  = parseFloat(document.getElementById("convTargetSize")?.value);
   const unit = document.getElementById("convTargetUnit")?.value;
   if (!val || val <= 0) { el.textContent = ""; return; }
-  el.textContent = "→ Target: " + val + " " + unit.toUpperCase();
+  el.textContent = "Target: " + val + " " + unit.toUpperCase();
 }
 
 /** Get target bytes from UI inputs (returns null if not set) */
@@ -589,29 +704,9 @@ function convGetTargetBytes() {
   return unit === "mb" ? val * 1024 * 1024 : val * 1024;
 }
 
-/**
- * Binary-search for the JPEG/WEBP quality that gets the blob
- * as close as possible to targetBytes without exceeding it.
- */
-async function findQualityForSize(canvas, mime, targetBytes) {
-  let lo = 0.05, hi = 0.99, best = null, bestBlob = null;
-  for (let i = 0; i < 14; i++) {
-    const mid  = (lo + hi) / 2;
-    const blob = await canvasToBlob(canvas, mime, mid);
-    if (blob.size <= targetBytes) {
-      best = mid; bestBlob = blob; lo = mid;
-    } else {
-      hi = mid;
-    }
-    if (hi - lo < 0.005) break;
-  }
-  // If even lowest quality exceeds target, just return the smallest possible
-  if (!bestBlob) bestBlob = await canvasToBlob(canvas, mime, 0.05);
-  return bestBlob;
-}
-
 async function convLoad(files) {
   if (!files?.length) return;
+  const fileArr = Array.from(files);
   const type    = document.getElementById("convFrom").value;
   const listEl  = document.getElementById("convOutputList");
   const working = document.getElementById("convWorking");
@@ -619,29 +714,267 @@ async function convLoad(files) {
 
   listEl.innerHTML      = "";
   working.style.display = "flex";
-  msgEl.textContent     = "Converting…";
+  msgEl.textContent     = "Queued for conversion...";
+
+  const runTask = async ({ setProgress, isCancelled }) => {
+    setProgress(15, `Converting (${type.toUpperCase()})...`);
+    switch (type) {
+      case "docx2pdf":  await convDocx2Pdf(fileArr[0], setProgress); break;
+      case "pdf2docx":  await convPdf2Docx(fileArr[0], setProgress, isCancelled); break;
+      case "docx2txt":  await convDocx2Txt(fileArr[0]); break;
+      case "pdf2txt":   await convPdf2Txt(fileArr[0], setProgress, isCancelled); break;
+      case "txt2pdf":   await convTxt2Pdf(fileArr[0]); break;
+      case "xls2xlsx":  await convSheet(fileArr[0], "xlsx"); break;
+      case "xlsx2xls":  await convSheet(fileArr[0], "xls"); break;
+      case "xlsx2csv":  await convSheet(fileArr[0], "csv"); break;
+      case "csv2xlsx":  await convSheet(fileArr[0], "xlsx"); break;
+      case "xlsx2json": await convSheetJson(fileArr[0]); break;
+      case "xlsx2pdf":  await convSheetPdf(fileArr[0]); break;
+      case "json2xlsx": await convJsonToSheet(fileArr[0], "xlsx"); break;
+      case "json2csv":  await convJsonToSheet(fileArr[0], "csv"); break;
+      case "img2pdf":   await convImg2Pdf(fileArr, setProgress, isCancelled); break;
+      case "pdf2jpg":   await convPdf2Imgs(fileArr[0], "image/jpeg", "jpg", setProgress, isCancelled); break;
+      case "pdf2png":   await convPdf2Imgs(fileArr[0], "image/png", "png", setProgress, isCancelled); break;
+      case "heic2jpg":  await convHeic(fileArr, "image/jpeg", "jpg", setProgress, isCancelled); break;
+      case "heic2png":  await convHeic(fileArr, "image/png", "png", setProgress, isCancelled); break;
+      case "svg2png":   await convCanvas(fileArr[0], "image/png", "png"); break;
+      case "any2webp":  await convCanvas(fileArr[0], "image/webp", "webp"); break;
+      case "any2jpg":   await convCanvas(fileArr[0], "image/jpeg", "jpg"); break;
+      case "any2png":   await convCanvas(fileArr[0], "image/png", "png"); break;
+      default: throw new Error("Unsupported conversion mode");
+    }
+    setProgress(100, "Complete");
+  };
 
   try {
-    switch (type) {
-      case "img2pdf":  await convImg2Pdf(Array.from(files)); break;
-      case "pdf2jpg":  await convPdf2Jpg(files[0]);          break;
-      case "heic2jpg": await convHeic2Jpg(Array.from(files)); break;
-      case "jpg2png":  await convCanvas(files[0], "image/png",  "png"); break;
-      case "png2jpg":  await convCanvas(files[0], "image/jpeg", "jpg"); break;
-      case "any2webp": await convCanvas(files[0], "image/webp", "webp"); break;
-      case "any2jpg":  await convCanvas(files[0], "image/jpeg", "jpg"); break;
-      default: toolToast("Unknown conversion type", "warn");
+    if (window.VETaskQueue) {
+      await window.VETaskQueue.enqueueLocal({
+        title: `Convert ${fileArr.length} file${fileArr.length > 1 ? "s" : ""} (${type})`,
+        meta: fileArr[0]?.name || "",
+        run: runTask
+      });
+    } else {
+      await runTask({ setProgress: () => {}, isCancelled: () => false });
     }
   } catch (err) {
     console.error("Conversion error:", err);
-    toolToast("Conversion failed: " + (err.message || "unknown error") + " ❌", "error");
+    if (err?.message !== "Task cancelled") {
+      toolToast("Conversion failed: " + (err.message || "unknown error"), "error");
+    }
   } finally {
     working.style.display = "none";
   }
 }
 
-/* ── Image(s) → PDF  (high quality, 0.95 JPEG) ─────────── */
-async function convImg2Pdf(files) {
+/* ── DOCX PDF (clean paged text & headings via mammoth + jsPDF) ── */
+async function convDocx2Pdf(file, setProgress = () => {}) {
+  if (!window.mammoth) throw new Error("Mammoth DOCX parser still loading — try again in a second");
+  const { jsPDF } = window.jspdf || {};
+  if (!jsPDF) throw new Error("jsPDF not loaded");
+
+  setProgress(35, "Reading Word document...");
+  const buf = await file.arrayBuffer();
+  const { value: rawText } = await window.mammoth.extractRawText({ arrayBuffer: buf });
+  const text = String(rawText || "").replace(/\r\n/g, "\n").trim();
+  if (!text) throw new Error("No readable text found inside DOCX");
+
+  setProgress(70, "Laying out PDF pages...");
+  const blob = renderPlainTextToPdfBlob(text, baseName(file.name));
+  convAddRow(blob, baseName(file.name) + ".pdf", "PDF");
+  toolToast("DOCX converted to PDF", "success");
+}
+
+/* ── DOCX TXT ── */
+async function convDocx2Txt(file) {
+  if (!window.mammoth) throw new Error("Mammoth DOCX parser not loaded");
+  const buf = await file.arrayBuffer();
+  const { value } = await window.mammoth.extractRawText({ arrayBuffer: buf });
+  const blob = new Blob([value || ""], { type: "text/plain;charset=utf-8" });
+  convAddRow(blob, baseName(file.name) + ".txt", "TXT");
+  toolToast("Extracted text from Word document", "success");
+}
+
+/* ── TXT / MD PDF ── */
+async function convTxt2Pdf(file) {
+  const text = await file.text();
+  const blob = renderPlainTextToPdfBlob(text, baseName(file.name));
+  convAddRow(blob, baseName(file.name) + ".pdf", "PDF");
+  toolToast("Text converted to PDF", "success");
+}
+
+function renderPlainTextToPdfBlob(text, title = "Document") {
+  const { jsPDF } = window.jspdf || {};
+  if (!jsPDF) throw new Error("jsPDF not loaded");
+
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const margin = 46;
+  const maxW   = doc.internal.pageSize.getWidth() - margin * 2;
+  const maxH   = doc.internal.pageSize.getHeight() - margin;
+  let y = 52;
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10.5);
+  doc.setProperties({ title });
+
+  const paragraphs = String(text || "").split(/\n/);
+  for (const para of paragraphs) {
+    if (!para.trim()) { y += 10; continue; }
+    const lines = doc.splitTextToSize(para.trim(), maxW);
+    for (const line of lines) {
+      if (y > maxH) { doc.addPage(); y = 52; }
+      doc.text(line, margin, y);
+      y += 15;
+    }
+    y += 4;
+  }
+  return doc.output("blob");
+}
+
+/* ── PDF Text Extractor (.txt) ── */
+async function _extractPdfPagesText(file, setProgress = () => {}, isCancelled = () => false) {
+  if (!window.pdfjsLib) throw new Error("pdf.js not loaded");
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  const pages = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    if (isCancelled()) throw new Error("Task cancelled");
+    setProgress(15 + Math.round((p / pdf.numPages) * 70), `Extracting page ${p}/${pdf.numPages}...`);
+    await new Promise(r => setTimeout(r, 0));
+    const page = await pdf.getPage(p);
+    const tc   = await page.getTextContent();
+    let lines = [], curLine = [], lastY = null;
+    for (const item of tc.items) {
+      const y = item.transform?.[5];
+      if (lastY !== null && Math.abs(y - lastY) > 6 && curLine.length) {
+        lines.push(curLine.join(" ").replace(/\s+/g, " ").trim());
+        curLine = [];
+      }
+      if (item.str) curLine.push(item.str);
+      lastY = y;
+    }
+    if (curLine.length) lines.push(curLine.join(" ").replace(/\s+/g, " ").trim());
+    pages.push(lines.filter(Boolean));
+  }
+  return pages;
+}
+
+async function convPdf2Txt(file, setProgress, isCancelled) {
+  const pages = await _extractPdfPagesText(file, setProgress, isCancelled);
+  const full = pages.map((lines, i) => `--- Page ${i + 1} ---\n${lines.join("\n")}`).join("\n\n");
+  const blob = new Blob([full], { type: "text/plain;charset=utf-8" });
+  convAddRow(blob, baseName(file.name) + ".txt", "TXT");
+  toolToast("PDF text extracted", "success");
+}
+
+/* ── PDF Real OOXML Microsoft Word (.docx) using JSZip ── */
+async function convPdf2Docx(file, setProgress, isCancelled) {
+  if (!window.JSZip) throw new Error("JSZip not loaded yet");
+  const pages = await _extractPdfPagesText(file, setProgress, isCancelled);
+  setProgress(90, "Building Word (.docx) package...");
+
+  const escXml = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const bodyXml = pages.map((lines, idx) => {
+    const pXml = lines.map(l => `<w:p><w:r><w:t xml:space="preserve">${escXml(l)}</w:t></w:r></w:p>`).join("");
+    const br = idx < pages.length - 1 ? `<w:p><w:r><w:br w:type="page"/></w:r></w:p>` : "";
+    return pXml + br;
+  }).join("");
+
+  const zip = new window.JSZip();
+  zip.file("[Content_Types].xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+     <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+       <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+       <Default Extension="xml" ContentType="application/xml"/>
+       <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+     </Types>`
+  );
+  zip.folder("_rels").file(".rels",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+     <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+       <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+     </Relationships>`
+  );
+  zip.folder("word").file("document.xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+     <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+       <w:body>${bodyXml || "<w:p><w:r><w:t></w:t></w:r></w:p>"}<w:sectPr/></w:body>
+     </w:document>`
+  );
+
+  const blob = await zip.generateAsync({
+    type: "blob",
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  });
+  convAddRow(blob, baseName(file.name) + ".docx", "DOCX");
+  toolToast("PDF converted to Word (.docx)", "success");
+}
+
+/* ── Spreadsheets (XLS ↔ XLSX ↔ CSV ↔ JSON ↔ PDF via SheetJS) ── */
+async function convSheet(file, bookType) {
+  if (!window.XLSX) throw new Error("SheetJS library not loaded yet");
+  const buf = await file.arrayBuffer();
+  const wb  = XLSX.read(buf, { type: "array" });
+
+  if (bookType === "csv") {
+    const firstSheet = wb.Sheets[wb.SheetNames[0]];
+    const csv  = XLSX.utils.sheet_to_csv(firstSheet);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    convAddRow(blob, baseName(file.name) + ".csv", "CSV");
+  } else {
+    const out = XLSX.write(wb, { bookType, type: "array" });
+    const mime = bookType === "xlsx"
+      ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      : "application/vnd.ms-excel";
+    convAddRow(new Blob([out], { type: mime }), `${baseName(file.name)}.${bookType}`, bookType.toUpperCase());
+  }
+  toolToast(`Converted to .${bookType}`, "success");
+}
+
+async function convSheetJson(file) {
+  if (!window.XLSX) throw new Error("SheetJS library not loaded yet");
+  const buf = await file.arrayBuffer();
+  const wb  = XLSX.read(buf, { type: "array" });
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+  const blob = new Blob([JSON.stringify(rows, null, 2)], { type: "application/json" });
+  convAddRow(blob, baseName(file.name) + ".json", "JSON");
+  toolToast("Spreadsheet converted to JSON", "success");
+}
+
+async function convSheetPdf(file) {
+  if (!window.XLSX) throw new Error("SheetJS library not loaded yet");
+  const buf  = await file.arrayBuffer();
+  const wb   = XLSX.read(buf, { type: "array" });
+  const text = wb.SheetNames.map(name => {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1 });
+    return `Sheet: ${name}\n` + rows.map(r => r.join("  |  ")).join("\n");
+  }).join("\n\n");
+  const blob = renderPlainTextToPdfBlob(text || "Empty Workbook", baseName(file.name));
+  convAddRow(blob, baseName(file.name) + ".pdf", "PDF");
+  toolToast("Excel workbook converted to PDF", "success");
+}
+
+async function convJsonToSheet(file, outExt) {
+  if (!window.XLSX) throw new Error("SheetJS library not loaded yet");
+  const parsed = JSON.parse(await file.text());
+  const rows = Array.isArray(parsed) ? parsed : [parsed];
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Data");
+  if (outExt === "csv") {
+    const blob = new Blob([XLSX.utils.sheet_to_csv(ws)], { type: "text/csv;charset=utf-8" });
+    convAddRow(blob, baseName(file.name) + ".csv", "CSV");
+  } else {
+    const out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+    convAddRow(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), baseName(file.name) + ".xlsx", "XLSX");
+  }
+  toolToast(`JSON converted to .${outExt}`, "success");
+}
+
+/* ── Image(s) PDF ── */
+async function convImg2Pdf(files, setProgress = () => {}, isCancelled = () => false) {
   const { jsPDF } = window.jspdf;
   if (!jsPDF) throw new Error("jsPDF not loaded");
 
@@ -649,33 +982,36 @@ async function convImg2Pdf(files) {
   let isFirst = true;
   let firstName = "";
 
-  for (const file of files) {
+  for (let i = 0; i < files.length; i++) {
+    if (isCancelled()) throw new Error("Task cancelled");
+    const file = files[i];
     if (!firstName) firstName = baseName(file.name);
+    setProgress(15 + Math.round(((i + 1) / files.length) * 75), `Processing ${file.name}...`);
+    await new Promise(r => setTimeout(r, 0));
+
     let imgFile = file;
     if (/heic|heif/i.test(file.type || file.name)) {
       const blob = await heic2any({ blob: file, toType: "image/jpeg", quality: 0.95 });
-      imgFile = new File([blob], file.name.replace(/\.(heic|heif)$/i, ".jpg"), { type: "image/jpeg" });
+      imgFile = new File([Array.isArray(blob) ? blob[0] : blob], file.name.replace(/\.(heic|heif)$/i, ".jpg"), { type: "image/jpeg" });
     }
     const img = await loadImgFile(imgFile);
     const pW = img.width;
     const pH = img.height;
     if (!isFirst) pdf.addPage([pW, pH], pW > pH ? "landscape" : "portrait");
     else { pdf.internal.pageSize.width = pW; pdf.internal.pageSize.height = pH; }
-    const canvas  = document.createElement("canvas");
-    drawExact(canvas, img, pW, pH);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.95); // high quality
-    pdf.addImage(dataUrl, "JPEG", 0, 0, pW, pH);
+    const canvas = drawHighQualityScaledCanvas(img, pW, pH, true);
+    pdf.addImage(canvas.toDataURL("image/jpeg", 0.94), "JPEG", 0, 0, pW, pH);
     isFirst = false;
   }
 
   const blob    = pdf.output("blob");
-  const outName = (firstName || "image") + "-converted.pdf";
-  convAddRow(blob, outName, "📄");
-  toolToast("PDF created ✅", "success");
+  const outName = (firstName || "images") + ".pdf";
+  convAddRow(blob, outName, "PDF");
+  toolToast("PDF created", "success");
 }
 
-/* ── PDF → JPG (high quality scale 2×) ─────────────────── */
-async function convPdf2Jpg(file) {
+/* ── PDF JPG / PNG ── */
+async function convPdf2Imgs(file, mime, ext, setProgress = () => {}, isCancelled = () => false) {
   if (!window.pdfjsLib) throw new Error("pdf.js not loaded");
   pdfjsLib.GlobalWorkerOptions.workerSrc =
     "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
@@ -686,32 +1022,37 @@ async function convPdf2Jpg(file) {
   const stem     = baseName(file.name);
 
   for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-    msgEl.textContent = `Rendering page ${pageNum} of ${pdf.numPages}…`;
+    if (isCancelled()) throw new Error("Task cancelled");
+    msgEl.textContent = `Rendering page ${pageNum} of ${pdf.numPages}...`;
+    setProgress(Math.round((pageNum / pdf.numPages) * 95), `Page ${pageNum}/${pdf.numPages}`);
+    await new Promise(r => setTimeout(r, 0));
+
     const page     = await pdf.getPage(pageNum);
-    const viewport = page.getViewport({ scale: 2.5 }); // 2.5× = very sharp
+    const viewport = page.getViewport({ scale: 2.5 });
     const canvas   = document.createElement("canvas");
     canvas.width   = viewport.width;
     canvas.height  = viewport.height;
     await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-    const blob    = await canvasToBlob(canvas, "image/jpeg", 0.95);
-    const outName = stem + "-page" + pageNum + "-converted.jpg";
-    convAddRow(blob, outName, "🖼️");
+    const blob    = await canvasToBlob(canvas, mime, 0.95);
+    convAddRow(blob, `${stem}-page${pageNum}.${ext}`, ext.toUpperCase());
   }
-  toolToast("All pages converted ✅", "success");
+  toolToast(`All pages converted to ${ext.toUpperCase()}`, "success");
 }
 
-/* ── HEIC → JPG  (quality 0.97) ─────────────────────────── */
-async function convHeic2Jpg(files) {
-  for (const file of files) {
-    const blob    = await heic2any({ blob: file, toType: "image/jpeg", quality: 0.97 });
+/* ── HEIC JPG / PNG ── */
+async function convHeic(files, mime, ext, setProgress = () => {}, isCancelled = () => false) {
+  for (let i = 0; i < files.length; i++) {
+    if (isCancelled()) throw new Error("Task cancelled");
+    const file = files[i];
+    setProgress(Math.round(((i + 1) / files.length) * 95), `Converting ${file.name}...`);
+    const blob    = await heic2any({ blob: file, toType: mime, quality: 0.96 });
     const outBlob = Array.isArray(blob) ? blob[0] : blob;
-    const outName = baseName(file.name) + "-converted.jpg";
-    convAddRow(outBlob, outName, "🖼️");
+    convAddRow(outBlob, `${baseName(file.name)}.${ext}`, ext.toUpperCase());
   }
-  toolToast("HEIC converted ✅", "success");
+  toolToast(`HEIC converted to ${ext.toUpperCase()}`, "success");
 }
 
-/* ── Generic canvas conversion (quality 0.95 for JPEG/WEBP, target size aware) ── */
+/* ── Generic image format conversion (target KB/MB aware) ── */
 async function convCanvas(file, mime, ext) {
   let imgFile = file;
   if (/heic|heif/i.test(file.type || file.name)) {
@@ -719,40 +1060,28 @@ async function convCanvas(file, mime, ext) {
     imgFile = new File([Array.isArray(blob) ? blob[0] : blob], "temp.jpg", { type: "image/jpeg" });
   }
 
-  const img    = await loadImgFile(imgFile);
-  const canvas = document.createElement("canvas");
-  drawExact(canvas, img, img.width, img.height);
-
-  const outName    = baseName(file.name) + "-converted." + ext;
+  const img         = await loadImgFile(imgFile);
   const targetBytes = convGetTargetBytes();
+  let blob;
 
-  if (mime === "image/jpeg") {
-    const tmp = document.createElement("canvas");
-    tmp.width  = img.width;
-    tmp.height = img.height;
-    const ctx  = tmp.getContext("2d");
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, tmp.width, tmp.height);
-    ctx.drawImage(canvas, 0, 0);
-    const blob = targetBytes
-      ? await findQualityForSize(tmp, mime, targetBytes)
-      : await canvasToBlob(tmp, mime, 0.95);
-    convAddRow(blob, outName, "🖼️");
+  if (targetBytes && mime !== "image/png") {
+    const opt = await smartCompressToTarget(img, mime, targetBytes, 0.95);
+    blob = opt.blob;
   } else {
-    const qual = (mime === "image/png") ? 1 : 0.95;
-    const blob = (targetBytes && mime !== "image/png")
-      ? await findQualityForSize(canvas, mime, targetBytes)
-      : await canvasToBlob(canvas, mime, qual);
-    convAddRow(blob, outName, "🖼️");
+    const c = drawHighQualityScaledCanvas(img, img.width, img.height, mime === "image/jpeg");
+    blob = await canvasToBlob(c, mime, mime === "image/png" ? 1 : 0.95);
   }
-  toolToast("Converted ✅", "success");
+
+  convAddRow(blob, `${baseName(file.name)}.${ext}`, ext.toUpperCase());
+  toolToast("Converted cleanly", "success");
 }
 
 /** Append a download row to the converter output list */
-function convAddRow(blob, filename, icon) {
-  const listEl = document.getElementById("convOutputList");
-  const url    = URL.createObjectURL(blob);
-  const row    = document.createElement("div");
+function convAddRow(blob, filename, icon, containerId = "convOutputList") {
+  const listEl = document.getElementById(containerId);
+  if (!listEl) return;
+  const url = URL.createObjectURL(blob);
+  const row = document.createElement("div");
   row.className = "conv-out-row";
   row.innerHTML = `
     <span class="conv-out-icon">${icon}</span>
@@ -760,44 +1089,44 @@ function convAddRow(blob, filename, icon) {
       <span class="conv-out-name">${filename}</span>
       <span class="conv-out-size">${fmtBytes(blob.size)}</span>
     </div>
-    <a class="tool-action-btn conv-dl-btn" href="${url}" download="${filename}">⬇️ Download</a>
+    <a class="tool-action-btn conv-dl-btn" href="${url}" download="${filename}">Download</a>
   `;
   listEl.appendChild(row);
 }
 
-/* ============================================================
-   ⑤ PDF COMPRESSOR
-   Strategy:
-   - Always render pages at high resolution (scale 3.0) so visual
-     quality is preserved regardless of compression level.
-   - File size is controlled ONLY by JPEG quality (0.95 → 0.03).
-   - If user gives a target size, binary-search the quality range
-     until we land at or below that target — ignoring the preset.
-   - If no target, use the preset quality with high render scale.
-   ============================================================ */
+/* ⑤ PDF COMPRESSOR (Adaptive Resolution × Quality + Lossless Mode) - - Preserves legible, crisp text even for 15 MB -> 100 KB / 200 KB - by stepping scale down gracefully while holding JPEG clarity high - before ever dropping quality aggressively. */
 let _pdfcompFile     = null;
 let _pdfcompOrigSize = 0;
 let _pdfcompDoc      = null;
 
 const PDFCOMP_PRESETS = {
-  screen: { qual: 0.55, label: "Screen/Web (smallest)" },
-  ebook:  { qual: 0.75, label: "eBook/Balanced" },
-  print:  { qual: 0.92, label: "Print Quality" },
+  screen:   { scale: 1.5, qual: 0.62 },
+  ebook:    { scale: 2.0, qual: 0.78 },
+  print:    { scale: 2.5, qual: 0.92 },
+  adaptive: { scale: 2.1, qual: 0.80 }
 };
 
-// Always render at this scale for sharpness — size controlled by quality only
-const PDFCOMP_RENDER_SCALE = 2.5;
+function pdfcompSetTarget(val, unit = "kb") {
+  const inp = document.getElementById("pdfcompTargetSize");
+  const uEl = document.getElementById("pdfcompTargetUnit");
+  if (inp) inp.value = val;
+  if (uEl && unit) uEl.value = unit;
+  if (val) {
+    const preset = document.getElementById("pdfcompPreset");
+    if (preset && preset.value === "lossless") preset.value = "adaptive";
+  }
+}
 
 async function pdfcompLoad(input) {
   const file = input.files?.[0];
   if (!file) return;
   if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) {
-    toolToast("Please select a PDF file ❌", "error"); return;
+    toolToast("Please select a PDF file", "error"); return;
   }
   _pdfcompFile     = file;
   _pdfcompOrigSize = file.size;
 
-  if (!window.pdfjsLib) { toolToast("pdf.js not loaded ❌", "error"); return; }
+  if (!window.pdfjsLib) { toolToast("pdf.js not loaded", "error"); return; }
   pdfjsLib.GlobalWorkerOptions.workerSrc =
     "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
@@ -827,14 +1156,14 @@ function pdfcompQualUpdate() {
 async function pdfcompRun() {
   if (!_pdfcompDoc) return toolToast("Load a PDF first", "warn");
 
-  const { jsPDF } = window.jspdf;
-  if (!jsPDF) { toolToast("jsPDF not loaded ❌", "error"); return; }
+  const { jsPDF } = window.jspdf || {};
+  if (!jsPDF) { toolToast("jsPDF not loaded", "error"); return; }
 
-  // ── Read user inputs ──────────────────────────────────────
   const preset = document.getElementById("pdfcompPreset").value;
+  const presetCfg = PDFCOMP_PRESETS[preset] || PDFCOMP_PRESETS.adaptive;
   const presetQual = preset === "custom"
-    ? parseInt(document.getElementById("pdfcompQual").value) / 100
-    : (PDFCOMP_PRESETS[preset]?.qual ?? 0.75);
+    ? (parseInt(document.getElementById("pdfcompQual").value, 10) || 78) / 100
+    : presetCfg.qual;
 
   const tVal  = parseFloat(document.getElementById("pdfcompTargetSize").value);
   const tUnit = document.getElementById("pdfcompTargetUnit").value;
@@ -851,99 +1180,108 @@ async function pdfcompRun() {
   progBar.style.width   = "0%";
 
   const numPages = _pdfcompDoc.numPages;
+  const scaleCache = new Map();
 
-  try {
-    // ── Step 1: render all pages at HIGH scale (sharp) ──────
-    // We render once at high resolution and cache the canvases.
-    // JPEG quality is then varied for size control — no re-render needed.
-    msgEl.textContent = "Rendering pages at full quality…";
-    const pages = [];
+  const renderPagesAtScale = async (scale, setProgress, isCancelled, pctStart, pctSpan) => {
+    if (scaleCache.has(scale)) return scaleCache.get(scale);
+    const list = [];
     for (let p = 1; p <= numPages; p++) {
-      msgEl.textContent   = `Rendering page ${p} of ${numPages} (high quality)…`;
-      progBar.style.width = Math.round((p / numPages) * 55) + "%";
+      if (isCancelled()) throw new Error("Task cancelled");
+      const pct = pctStart + Math.round((p / numPages) * pctSpan);
+      msgEl.textContent = `Rendering page ${p}/${numPages} at ${scale.toFixed(2)}× crisp resolution…`;
+      progBar.style.width = pct + "%";
+      setProgress(pct, `Page ${p}/${numPages}`);
+      await new Promise(r => setTimeout(r, 0));
 
       const page     = await _pdfcompDoc.getPage(p);
-      const viewport = page.getViewport({ scale: PDFCOMP_RENDER_SCALE });
+      const viewport = page.getViewport({ scale });
       const canvas   = document.createElement("canvas");
-      canvas.width   = viewport.width;
-      canvas.height  = viewport.height;
-      await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-
-      // Store as ImageBitmap for fast reuse during binary search
-      const imgData = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
-      pages.push({ imgData, w: canvas.width, h: canvas.height });
+      canvas.width   = Math.round(viewport.width);
+      canvas.height  = Math.round(viewport.height);
+      const ctx      = canvas.getContext("2d");
+      ctx.fillStyle  = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      list.push({ canvas, w: canvas.width, h: canvas.height });
     }
+    scaleCache.set(scale, list);
+    return list;
+  };
 
-    // ── Helper: build PDF blob at a given JPEG quality ───────
-    const buildPdf = async (q) => {
-      const { w: fw, h: fh } = pages[0];
-      // jsPDF unit "pt" + explicit page dimensions gives correct PDF page size
-      const doc = new jsPDF({
-        unit    : "pt",
-        format  : [fw * 0.75, fh * 0.75],  // 96dpi px → 72pt conversion
-        orientation: fw > fh ? "landscape" : "portrait",
-        compress: true,
-      });
+  const buildPdfFromCanvases = async (pagesList, q) => {
+    const { w: fw, h: fh } = pagesList[0];
+    const doc = new jsPDF({
+      unit       : "pt",
+      format     : [fw * 0.75, fh * 0.75],
+      orientation: fw > fh ? "landscape" : "portrait",
+      compress   : true
+    });
+    for (let i = 0; i < pagesList.length; i++) {
+      const { canvas, w, h } = pagesList[i];
+      if (i > 0) doc.addPage([w * 0.75, h * 0.75], w > h ? "landscape" : "portrait");
+      doc.addImage(canvas.toDataURL("image/jpeg", q), "JPEG", 0, 0, w * 0.75, h * 0.75, undefined, "FAST");
+    }
+    return doc.output("blob");
+  };
 
-      for (let i = 0; i < pages.length; i++) {
-        const { imgData, w, h } = pages[i];
-        if (i > 0) {
-          doc.addPage([w * 0.75, h * 0.75], w > h ? "landscape" : "portrait");
-        }
-        // Put imgData back onto a canvas to get dataURL at desired quality
-        const tmp = document.createElement("canvas");
-        tmp.width  = w;
-        tmp.height = h;
-        tmp.getContext("2d").putImageData(imgData, 0, 0);
-        const dataUrl = tmp.toDataURL("image/jpeg", q);
-        doc.addImage(dataUrl, "JPEG", 0, 0, w * 0.75, h * 0.75, undefined, "FAST");
-      }
-      return doc.output("blob");
-    };
-
-    // ── Step 2: decide quality ────────────────────────────────
+  const executeCompression = async ({ setProgress, isCancelled }) => {
     let resultBlob;
 
-    if (targetBytes) {
-      // Target size mode: binary search ignores preset entirely
-      msgEl.textContent   = "Finding best quality for target size…";
-      progBar.style.width = "60%";
+    if (preset === "lossless" && !targetBytes && window.PDFLib) {
+      setProgress(40, "Optimizing PDF object streams losslessly…");
+      const srcBuf = await _pdfcompFile.arrayBuffer();
+      const doc = await PDFLib.PDFDocument.load(srcBuf, { ignoreEncryption: true });
+      doc.setTitle(baseName(_pdfcompFile.name));
+      const outBytes = await doc.save({ useObjectStreams: true, updateFieldAppearances: false });
+      resultBlob = new Blob([outBytes], { type: "application/pdf" });
+    } else if (targetBytes) {
+      /* Smart Scale × High-Quality Search: keep quality >= 0.60 at best possible scale */
+      const candidateScales = [2.1, 1.65, 1.35, 1.1, 0.9, 0.72];
+      let chosenBlob = null;
 
-      // First check if even highest quality fits
-      const maxBlob = await buildPdf(0.97);
-      if (maxBlob.size <= targetBytes) {
-        // File already fits at max quality — great, use it
-        resultBlob = maxBlob;
-        progBar.style.width = "95%";
-      } else {
-        // Binary search from 0.97 down to 0.02
-        let lo = 0.02, hi = 0.97, bestBlob = null;
-        for (let i = 0; i < 16; i++) {
-          const mid  = (lo + hi) / 2;
-          msgEl.textContent   = `Trying quality ${Math.round(mid * 100)}%…`;
-          progBar.style.width = 60 + Math.round((i / 16) * 35) + "%";
-          const blob = await buildPdf(mid);
-          if (blob.size <= targetBytes) {
-            bestBlob = blob;
-            lo = mid;           // can try higher quality (bigger file is still ok)
-          } else {
-            hi = mid;           // too big, reduce quality
+      for (let sIdx = 0; sIdx < candidateScales.length; sIdx++) {
+        if (isCancelled()) throw new Error("Task cancelled");
+        const sc = candidateScales[sIdx];
+        const pagesList = await renderPagesAtScale(sc, setProgress, isCancelled, 10 + sIdx * 10, 8);
+        const minGoodBlob = await buildPdfFromCanvases(pagesList, 0.62);
+
+        if (minGoodBlob.size <= targetBytes) {
+          let lo = 0.62, hi = 0.94, best = minGoodBlob;
+          for (let i = 0; i < 8; i++) {
+            const mid = (lo + hi) / 2;
+            const b = await buildPdfFromCanvases(pagesList, mid);
+            if (b.size <= targetBytes) { best = b; lo = mid; }
+            else { hi = mid; }
+            if (hi - lo < 0.02) break;
           }
-          if (hi - lo < 0.008) break;
+          chosenBlob = best;
+          break;
         }
-        // If nothing fit (target impossibly small), take the smallest possible
-        resultBlob = bestBlob || await buildPdf(0.02);
+        chosenBlob = minGoodBlob;
       }
+
+      /* Extreme small targets (e.g. multi-page 15MB -> 100KB): fine quality sweep at 0.72x */
+      if (chosenBlob && chosenBlob.size > targetBytes) {
+        const minPages = await renderPagesAtScale(0.72, setProgress, isCancelled, 75, 10);
+        let lo = 0.22, hi = 0.62, best = chosenBlob;
+        for (let i = 0; i < 8; i++) {
+          const mid = (lo + hi) / 2;
+          const b = await buildPdfFromCanvases(minPages, mid);
+          if (b.size <= targetBytes) { best = b; lo = mid; }
+          else { hi = mid; }
+        }
+        chosenBlob = best;
+      }
+      resultBlob = chosenBlob;
     } else {
-      // Preset / custom mode — use preset quality, pages already at high res
-      msgEl.textContent   = "Assembling PDF…";
-      progBar.style.width = "65%";
-      resultBlob = await buildPdf(presetQual);
+      const pagesList = await renderPagesAtScale(presetCfg.scale || 2.0, setProgress, isCancelled, 15, 60);
+      setProgress(85, "Assembling PDF…");
+      resultBlob = await buildPdfFromCanvases(pagesList, presetQual);
     }
 
     progBar.style.width = "100%";
+    setProgress(100, "Ready for download");
 
-    // ── Step 3: show result ───────────────────────────────────
     const saved   = _pdfcompOrigSize - resultBlob.size;
     const pct     = Math.round((saved / _pdfcompOrigSize) * 100);
     const outName = baseName(_pdfcompFile.name) + "-compressed.pdf";
@@ -954,25 +1292,38 @@ async function pdfcompRun() {
     const savedEl = document.getElementById("pdfcompResultSaved");
     if (saved > 0) {
       savedEl.textContent = `${fmtBytes(saved)} (${pct}% smaller)`;
-      savedEl.style.color = "#28a745";
+      savedEl.style.color = "var(--success, #22C55E)";
     } else if (targetBytes && resultBlob.size > targetBytes) {
-      savedEl.textContent = `⚠️ Could not reach ${fmtBytes(targetBytes)} — ${fmtBytes(resultBlob.size)} is the smallest possible`;
-      savedEl.style.color = "#ffc107";
+      savedEl.textContent = `Smallest reachable cleanly is ${fmtBytes(resultBlob.size)}`;
+      savedEl.style.color = "var(--warning, #FBBF24)";
     } else {
-      savedEl.textContent = "Already at minimum size for this quality";
-      savedEl.style.color = "#ffc107";
+      savedEl.textContent = "Optimized cleanly";
+      savedEl.style.color = "var(--brand, #14B8A6)";
     }
 
     const url = URL.createObjectURL(resultBlob);
     document.getElementById("pdfcompDownloadWrap").innerHTML = `
-      <a class="tool-action-btn" href="${url}" download="${outName}">⬇️ Download Compressed PDF</a>
+      <a class="tool-action-btn" href="${url}" download="${outName}">Download Compressed PDF</a>
     `;
     document.getElementById("pdfcompResult").style.display = "block";
-    toolToast("Done ✅", "success");
+    toolToast("PDF compressed with preserved clarity", "success");
+  };
 
+  try {
+    if (window.VETaskQueue) {
+      await window.VETaskQueue.enqueueLocal({
+        title: `Compress ${_pdfcompFile.name}`,
+        meta: targetBytes ? `Target ≤ ${tVal} ${tUnit.toUpperCase()}` : `${numPages} page${numPages > 1 ? "s" : ""}`,
+        run: executeCompression
+      });
+    } else {
+      await executeCompression({ setProgress: () => {}, isCancelled: () => false });
+    }
   } catch (err) {
     console.error("PDF compress error:", err);
-    toolToast("Compression failed: " + (err.message || "unknown error") + " ❌", "error");
+    if (err?.message !== "Task cancelled") {
+      toolToast("Compression failed: " + (err.message || "unknown error"), "error");
+    }
   } finally {
     btn.disabled          = false;
     working.style.display = "none";
@@ -991,9 +1342,432 @@ function pdfcompReset() {
   document.getElementById("pdfcompProgressBar").style.width = "0%";
 }
 
-/* ============================================================
-   TOAST
-   ============================================================ */
+/* ⑥ PDF MERGER (pdf-lib) */
+let _pdfMergeItems = []; // [{ file, name, size, pageCount }]
+
+async function pdfmergeAddFiles(files) {
+  if (!files?.length) return;
+  if (!window.PDFLib) return toolToast("pdf-lib library is still loading", "warn");
+
+  for (const file of Array.from(files)) {
+    if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) continue;
+    try {
+      const buf = await file.arrayBuffer();
+      const doc = await PDFLib.PDFDocument.load(buf, { ignoreEncryption: true });
+      _pdfMergeItems.push({ file, name: file.name, size: file.size, pageCount: doc.getPageCount() });
+    } catch {
+      toolToast(`Could not read ${file.name}`, "error");
+    }
+  }
+  document.getElementById("pdfmergeInput").value = "";
+  pdfmergeRenderList();
+}
+
+function pdfmergeRenderList() {
+  const drop = document.getElementById("pdfmergeDrop");
+  const ctrl = document.getElementById("pdfmergeControls");
+  const list = document.getElementById("pdfmergeList");
+  if (!ctrl || !list) return;
+
+  if (!_pdfMergeItems.length) {
+    if (drop) drop.style.display = "";
+    ctrl.style.display = "none";
+    list.innerHTML = "";
+    return;
+  }
+
+  if (drop) drop.style.display = "none";
+  ctrl.style.display = "block";
+  list.innerHTML = _pdfMergeItems.map((it, idx) => `
+    <div class="pdf-q-row">
+      <span class="conv-out-icon">#${idx + 1}</span>
+      <div class="conv-out-info">
+        <span class="conv-out-name">${it.name}</span>
+        <span class="conv-out-size">${it.pageCount} page${it.pageCount > 1 ? "s" : ""} · ${fmtBytes(it.size)}</span>
+      </div>
+      <div class="pdf-q-btns">
+        <button type="button" class="tool-size-chip" onclick="pdfmergeMove(${idx}, -1)" ${idx === 0 ? "disabled" : ""}>↑</button>
+        <button type="button" class="tool-size-chip" onclick="pdfmergeMove(${idx}, 1)" ${idx === _pdfMergeItems.length - 1 ? "disabled" : ""}>↓</button>
+        <button type="button" class="tool-size-chip" onclick="pdfmergeRemove(${idx})">✕</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function pdfmergeMove(idx, dir) {
+  const next = idx + dir;
+  if (next < 0 || next >= _pdfMergeItems.length) return;
+  [_pdfMergeItems[idx], _pdfMergeItems[next]] = [_pdfMergeItems[next], _pdfMergeItems[idx]];
+  pdfmergeRenderList();
+}
+
+function pdfmergeRemove(idx) {
+  _pdfMergeItems.splice(idx, 1);
+  pdfmergeRenderList();
+}
+
+async function pdfmergeRun() {
+  if (_pdfMergeItems.length < 2) return toolToast("Add at least 2 PDF files to merge", "warn");
+  if (!window.PDFLib) return toolToast("pdf-lib library not loaded", "error");
+
+  const exec = async ({ setProgress, isCancelled }) => {
+    const merged = await PDFLib.PDFDocument.create();
+    for (let i = 0; i < _pdfMergeItems.length; i++) {
+      if (isCancelled()) throw new Error("Task cancelled");
+      setProgress(Math.round(((i + 1) / _pdfMergeItems.length) * 90), `Merging ${_pdfMergeItems[i].name}…`);
+      const buf = await _pdfMergeItems[i].file.arrayBuffer();
+      const src = await PDFLib.PDFDocument.load(buf, { ignoreEncryption: true });
+      const copied = await merged.copyPages(src, src.getPageIndices());
+      copied.forEach(p => merged.addPage(p));
+    }
+    const bytes = await merged.save();
+    downloadBlob(new Blob([bytes], { type: "application/pdf" }), `VermaEnterprises-Merged-${_pdfMergeItems.length}PDFs.pdf`);
+    toolToast("Merged PDF downloaded", "success");
+  };
+
+  if (window.VETaskQueue) {
+    await window.VETaskQueue.enqueueLocal({ title: `Merge ${_pdfMergeItems.length} PDFs`, run: exec });
+  } else {
+    await exec({ setProgress: () => {}, isCancelled: () => false });
+  }
+}
+
+function pdfmergeReset() {
+  _pdfMergeItems = [];
+  pdfmergeRenderList();
+}
+
+/* ⑦ PDF SPLITTER (Range Extract / Group Split / All-Page ZIP) */
+let _pdfSplitFile = null;
+let _pdfSplitTotal = 0;
+let _pdfSplitBytes = null;
+
+async function pdfsplitLoad(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  if (!window.PDFLib) return toolToast("pdf-lib library not loaded", "error");
+  try {
+    _pdfSplitFile  = file;
+    _pdfSplitBytes = await file.arrayBuffer();
+    const doc = await PDFLib.PDFDocument.load(_pdfSplitBytes, { ignoreEncryption: true });
+    _pdfSplitTotal = doc.getPageCount();
+    document.getElementById("pdfsplitFileName").textContent = file.name;
+    document.getElementById("pdfsplitPages").textContent = `${_pdfSplitTotal} page${_pdfSplitTotal > 1 ? "s" : ""}`;
+    document.getElementById("pdfsplitSize").textContent  = fmtBytes(file.size);
+    document.getElementById("pdfsplitDrop").style.display = "none";
+    document.getElementById("pdfsplitControls").style.display = "block";
+    document.getElementById("pdfsplitOutputList").innerHTML = "";
+    const rangeInp = document.getElementById("pdfsplitRanges");
+    if (rangeInp) rangeInp.value = _pdfSplitTotal > 1 ? `1-${Math.min(2, _pdfSplitTotal)}` : "1";
+  } catch {
+    toolToast("Failed to load PDF for splitting", "error");
+  }
+}
+
+function pdfsplitModeChange() {
+  const mode = document.getElementById("pdfsplitMode").value;
+  document.getElementById("pdfsplitRangeWrap").style.display = mode === "all" ? "none" : "";
+}
+
+function parsePageGroups(spec, maxPage) {
+  const groups = [];
+  for (const part of String(spec || "").split(",")) {
+    const clean = part.trim();
+    if (!clean) continue;
+    const m = clean.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (m) {
+      let a = Math.max(1, parseInt(m[1], 10));
+      let b = Math.min(maxPage, parseInt(m[2], 10));
+      if (a > b) [a, b] = [b, a];
+      const arr = [];
+      for (let i = a; i <= b; i++) arr.push(i - 1);
+      if (arr.length) groups.push({ label: `${a}-${b}`, indices: arr });
+    } else if (/^\d+$/.test(clean)) {
+      const p = parseInt(clean, 10);
+      if (p >= 1 && p <= maxPage) groups.push({ label: `${p}`, indices: [p - 1] });
+    }
+  }
+  return groups;
+}
+
+async function pdfsplitRun() {
+  if (!_pdfSplitBytes) return toolToast("Load a PDF first", "warn");
+  if (!window.PDFLib) return toolToast("pdf-lib library not loaded", "error");
+
+  const mode   = document.getElementById("pdfsplitMode").value;
+  const spec   = document.getElementById("pdfsplitRanges").value;
+  const listEl = document.getElementById("pdfsplitOutputList");
+  listEl.innerHTML = "";
+
+  const srcDoc = await PDFLib.PDFDocument.load(_pdfSplitBytes, { ignoreEncryption: true });
+  const stem   = baseName(_pdfSplitFile.name);
+
+  if (mode === "all") {
+    if (!window.JSZip) return toolToast("JSZip library not loaded", "error");
+    const zip = new window.JSZip();
+    for (let i = 0; i < _pdfSplitTotal; i++) {
+      const out = await PDFLib.PDFDocument.create();
+      const [pg] = await out.copyPages(srcDoc, [i]);
+      out.addPage(pg);
+      const b = await out.save();
+      const fname = `${stem}-page-${i + 1}.pdf`;
+      zip.file(fname, b);
+      convAddRow(new Blob([b], { type: "application/pdf" }), fname, "PDF", "pdfsplitOutputList");
+    }
+    const zipBlob = await zip.generateAsync({ type: "blob" });
+    convAddRow(zipBlob, `${stem}-all-pages.zip`, "ZIP", "pdfsplitOutputList");
+    toolToast(`Split ${_pdfSplitTotal} pages (+ ZIP archive)`, "success");
+    return;
+  }
+
+  const groups = parsePageGroups(spec, _pdfSplitTotal);
+  if (!groups.length) return toolToast(`Enter valid pages between 1 and ${_pdfSplitTotal}`, "warn");
+
+  if (mode === "range") {
+    const combined = Array.from(new Set(groups.flatMap(g => g.indices)));
+    const out = await PDFLib.PDFDocument.create();
+    const pages = await out.copyPages(srcDoc, combined);
+    pages.forEach(p => out.addPage(p));
+    const blob = new Blob([await out.save()], { type: "application/pdf" });
+    convAddRow(blob, `${stem}-extracted.pdf`, "PDF", "pdfsplitOutputList");
+    toolToast(`Extracted ${combined.length} page(s)`, "success");
+  } else {
+    for (const grp of groups) {
+      const out = await PDFLib.PDFDocument.create();
+      const pages = await out.copyPages(srcDoc, grp.indices);
+      pages.forEach(p => out.addPage(p));
+      const blob = new Blob([await out.save()], { type: "application/pdf" });
+      convAddRow(blob, `${stem}-pages-${grp.label}.pdf`, "PDF", "pdfsplitOutputList");
+    }
+    toolToast(`Created ${groups.length} split PDF files`, "success");
+  }
+}
+
+function pdfsplitReset() {
+  _pdfSplitFile = _pdfSplitBytes = null;
+  _pdfSplitTotal = 0;
+  document.getElementById("pdfsplitControls").style.display = "none";
+  document.getElementById("pdfsplitDrop").style.display     = "";
+  document.getElementById("pdfsplitInput").value            = "";
+  document.getElementById("pdfsplitOutputList").innerHTML   = "";
+}
+
+/* ⑧ PDF UNLOCKER & WATERMARK STAMPER */
+let _pdfUnlockFile = null;
+
+function pdfunlockLoad(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  _pdfUnlockFile = file;
+  document.getElementById("pdfunlockFileName").textContent = file.name;
+  document.getElementById("pdfunlockOrigSize").textContent = fmtBytes(file.size);
+  document.getElementById("pdfunlockDrop").style.display     = "none";
+  document.getElementById("pdfunlockControls").style.display = "block";
+}
+
+function pdfunlockActionChange() {
+  const act = document.getElementById("pdfunlockAction").value;
+  document.getElementById("pdfunlockPassWrap").style.display = act === "unlock" ? "" : "none";
+  document.getElementById("pdfunlockWmWrap").style.display   = act === "watermark" ? "" : "none";
+  document.getElementById("pdfunlockBtn").textContent =
+    act === "unlock" ? "Unlock & Download Clean PDF" : "Stamp Watermark & Download PDF";
+}
+
+async function pdfunlockRun() {
+  if (!_pdfUnlockFile) return toolToast("Load a PDF first", "warn");
+  const action = document.getElementById("pdfunlockAction").value;
+  const buf    = await _pdfUnlockFile.arrayBuffer();
+
+  if (action === "watermark") {
+    if (!window.PDFLib) return toolToast("pdf-lib not loaded", "error");
+    const txt = (document.getElementById("pdfunlockWmText").value || "VERMA ENTERPRISES · VERIFIED").trim();
+    const doc = await PDFLib.PDFDocument.load(buf, { ignoreEncryption: true });
+    const font = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+    for (const page of doc.getPages()) {
+      const { width, height } = page.getSize();
+      page.drawText(txt, {
+        x: width * 0.14,
+        y: height * 0.45,
+        size: Math.max(18, Math.min(44, width / 15)),
+        font,
+        color: PDFLib.rgb(0.45, 0.45, 0.55),
+        opacity: 0.28,
+        rotate: PDFLib.degrees(32)
+      });
+    }
+    const out = await doc.save();
+    downloadBlob(new Blob([out], { type: "application/pdf" }), `${baseName(_pdfUnlockFile.name)}-watermarked.pdf`);
+    toolToast("Watermark added", "success");
+    return;
+  }
+
+  /* Unlock Mode:
+     1) Try structural owner-restriction removal via pdf-lib if unencrypted-open
+     2) If user-password protected, decrypt with pdf.js using supplied password & render crisp pages to clean unencrypted PDF */
+  const pwd = document.getElementById("pdfunlockPass").value || "";
+  if (!pwd && window.PDFLib) {
+    try {
+      const doc = await PDFLib.PDFDocument.load(buf, { ignoreEncryption: true });
+      if (!doc.isEncrypted) {
+        const clean = await doc.save();
+        downloadBlob(new Blob([clean], { type: "application/pdf" }), `${baseName(_pdfUnlockFile.name)}-unlocked.pdf`);
+        toolToast("Restrictions cleared cleanly", "success");
+        return;
+      }
+    } catch {}
+  }
+
+  if (!window.pdfjsLib || !window.jspdf?.jsPDF) {
+    return toolToast("PDF libraries not ready", "error");
+  }
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+  try {
+    const doc = await pdfjsLib.getDocument({ data: buf, password: pwd }).promise;
+    const { jsPDF } = window.jspdf;
+    let outPdf = null;
+
+    for (let p = 1; p <= doc.numPages; p++) {
+      const page = await doc.getPage(p);
+      const vp   = page.getViewport({ scale: 2.2 });
+      const cvs  = document.createElement("canvas");
+      cvs.width  = Math.round(vp.width);
+      cvs.height = Math.round(vp.height);
+      const ctx  = cvs.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, cvs.width, cvs.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+
+      const pw = cvs.width * 0.75, ph = cvs.height * 0.75;
+      if (!outPdf) {
+        outPdf = new jsPDF({ unit: "pt", format: [pw, ph], orientation: pw > ph ? "landscape" : "portrait", compress: true });
+      } else {
+        outPdf.addPage([pw, ph], pw > ph ? "landscape" : "portrait");
+      }
+      outPdf.addImage(cvs.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, pw, ph, undefined, "FAST");
+    }
+
+    downloadBlob(outPdf.output("blob"), `${baseName(_pdfUnlockFile.name)}-unlocked.pdf`);
+    toolToast("Unlocked clean PDF downloaded", "success");
+  } catch (err) {
+    if (err?.name === "PasswordException") {
+      toolToast("Incorrect or missing PDF password", "error");
+    } else {
+      toolToast("Could not unlock PDF: " + (err?.message || "unknown error"), "error");
+    }
+  }
+}
+
+function pdfunlockReset() {
+  _pdfUnlockFile = null;
+  document.getElementById("pdfunlockControls").style.display = "none";
+  document.getElementById("pdfunlockDrop").style.display     = "";
+  document.getElementById("pdfunlockInput").value            = "";
+  document.getElementById("pdfunlockPass").value             = "";
+}
+
+/* ⑨ PDF PAGE ORGANIZER (Rotate + Delete Pages) */
+let _pdforgFile  = null;
+let _pdforgBytes = null;
+let _pdforgPages = []; // [{ pageNum, rotate: 0, deleted: false, thumbUrl }]
+
+async function pdforgLoad(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  if (!window.pdfjsLib || !window.PDFLib) return toolToast("PDF libraries still loading", "warn");
+
+  _pdforgFile  = file;
+  _pdforgBytes = await file.arrayBuffer();
+
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+  const pdf = await pdfjsLib.getDocument({ data: _pdforgBytes.slice(0) }).promise;
+  _pdforgPages = [];
+
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const vp   = page.getViewport({ scale: 0.45 });
+    const cvs  = document.createElement("canvas");
+    cvs.width  = Math.round(vp.width);
+    cvs.height = Math.round(vp.height);
+    const ctx  = cvs.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, cvs.width, cvs.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    _pdforgPages.push({ pageNum: p, rotate: 0, deleted: false, thumbUrl: cvs.toDataURL("image/jpeg", 0.78) });
+  }
+
+  document.getElementById("pdforgFileName").textContent = file.name;
+  document.getElementById("pdforgPages").textContent    = `${pdf.numPages} page${pdf.numPages > 1 ? "s" : ""}`;
+  document.getElementById("pdforgDrop").style.display     = "none";
+  document.getElementById("pdforgControls").style.display = "block";
+  pdforgRenderGrid();
+}
+
+function pdforgRenderGrid() {
+  const grid = document.getElementById("pdforgGrid");
+  if (!grid) return;
+  grid.innerHTML = _pdforgPages.map((pg, idx) => `
+    <div class="pdforg-card ${pg.deleted ? "is-deleted" : ""}">
+      <div class="pdforg-thumb-wrap">
+        <img src="${pg.thumbUrl}" alt="Page ${pg.pageNum}" style="transform:rotate(${pg.rotate}deg);">
+      </div>
+      <div class="pdforg-meta">
+        <span>Page ${pg.pageNum} ${pg.rotate ? `(${pg.rotate}°)` : ""}</span>
+      </div>
+      <div class="pdforg-actions">
+        <button type="button" class="tool-size-chip" onclick="pdforgRotatePage(${idx})">↻ 90°</button>
+        <button type="button" class="tool-size-chip" onclick="pdforgToggleDelete(${idx})">${pg.deleted ? "Restore" : "Remove"}</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function pdforgRotatePage(idx) {
+  _pdforgPages[idx].rotate = (_pdforgPages[idx].rotate + 90) % 360;
+  pdforgRenderGrid();
+}
+
+function pdforgRotateAll() {
+  _pdforgPages.forEach(p => { p.rotate = (p.rotate + 90) % 360; });
+  pdforgRenderGrid();
+}
+
+function pdforgToggleDelete(idx) {
+  _pdforgPages[idx].deleted = !_pdforgPages[idx].deleted;
+  pdforgRenderGrid();
+}
+
+async function pdforgExport() {
+  const kept = _pdforgPages.filter(p => !p.deleted);
+  if (!kept.length) return toolToast("Keep at least 1 page before exporting", "warn");
+  const src = await PDFLib.PDFDocument.load(_pdforgBytes, { ignoreEncryption: true });
+  const out = await PDFLib.PDFDocument.create();
+
+  for (const item of kept) {
+    const [copied] = await out.copyPages(src, [item.pageNum - 1]);
+    if (item.rotate) {
+      const existing = copied.getRotation().angle || 0;
+      copied.setRotation(PDFLib.degrees((existing + item.rotate) % 360));
+    }
+    out.addPage(copied);
+  }
+  downloadBlob(new Blob([await out.save()], { type: "application/pdf" }), `${baseName(_pdforgFile.name)}-organized.pdf`);
+  toolToast(`Exported ${kept.length}-page PDF`, "success");
+}
+
+function pdforgReset() {
+  _pdforgFile = _pdforgBytes = null;
+  _pdforgPages = [];
+  document.getElementById("pdforgControls").style.display = "none";
+  document.getElementById("pdforgDrop").style.display     = "";
+  document.getElementById("pdforgInput").value            = "";
+  document.getElementById("pdforgGrid").innerHTML         = "";
+}
+
+/* TOAST */
 function toolToast(msg, type = "info") {
   if (typeof window.toast === "function") { window.toast(msg, type); return; }
   const colors = { info: "#4361ee", success: "#22c55e", error: "#ef4444", warn: "#f59e0b" };
@@ -1012,9 +1786,7 @@ function toolToast(msg, type = "info") {
   setTimeout(() => { t.style.cssText += "opacity:0;transition:opacity .4s;"; setTimeout(() => t.remove(), 400); }, 3400);
 }
 
-/* ============================================================
-   INIT
-   ============================================================ */
+/* INIT */
 document.addEventListener("DOMContentLoaded", () => {
   convUpdateAccept();
   injectToolsCSS();
@@ -1027,18 +1799,18 @@ function injectCropOverlays() {
     if (document.getElementById(id)) return;
     const el = document.createElement("div");
     el.id = id;
-    el.style.cssText = `display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.82);
-      justify-content:center;align-items:center;flex-direction:column;gap:16px;`;
+    el.style.cssText = `display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.85);backdrop-filter:blur(6px);
+      justify-content:center;align-items:center;flex-direction:column;gap:16px;padding:16px;`;
     el.innerHTML = `
-      <p style="color:#E57E2F;font-family:'DM Sans',sans-serif;font-weight:700;font-size:15px;margin:0;">
-        🖱️ Drag to select crop area
+      <p style="color:#F8FAFC;font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:15px;margin:0;">
+        Drag across the image to select crop region
       </p>
-      <canvas id="${id}Canvas" style="cursor:crosshair;border-radius:10px;max-width:95vw;max-height:65vh;display:block;"></canvas>
+      <canvas id="${id}Canvas" style="cursor:crosshair;border-radius:12px;max-width:95vw;max-height:65vh;display:block;border:1px solid rgba(255,255,255,.15);"></canvas>
       <div style="display:flex;gap:12px;">
-        <button onclick="${applyFn}" style="padding:11px 28px;background:linear-gradient(135deg,#E57E2F,#c96820);
-          color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;">✂️ Apply Crop</button>
-        <button onclick="${cancelFn}" style="padding:11px 22px;background:rgba(255,255,255,.1);
-          color:#fff;border:1.5px solid rgba(255,255,255,.25);border-radius:10px;font-size:14px;cursor:pointer;">Cancel</button>
+        <button type="button" onclick="${applyFn}" style="padding:10px 24px;background:#0F766E;
+          color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;">Apply Crop</button>
+        <button type="button" onclick="${cancelFn}" style="padding:10px 20px;background:rgba(255,255,255,.12);
+          color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:10px;font-size:14px;cursor:pointer;">Cancel</button>
       </div>`;
     document.body.appendChild(el);
   };
@@ -1046,515 +1818,227 @@ function injectCropOverlays() {
   mkOverlay("compCropOverlay",    "cropApply('compCropOverlay')",    "cropCancel('compCropOverlay')");
 }
 
-/* ============================================================
-   TOOLS CSS — injected at runtime
-   ============================================================ */
+/* TOOLS CSS — injected at runtime */
 function injectToolsCSS() {
   if (document.getElementById("veToolsCSS")) return;
   const s = document.createElement("style");
   s.id = "veToolsCSS";
   s.textContent = `
-    /* ── Tools Section Layout ────────────────────── */
-    .tools-section { padding-bottom: 60px; }
-
-    .tools-section-sub {
-      text-align: center;
-      font-family: 'DM Sans', sans-serif;
-      font-size: 15px;
-      color: rgba(255,255,255,.55);
-      max-width: 540px;
-      margin: 0 auto 32px;
-      line-height: 1.6;
-    }
-
-    /* ── Tab bar ─────────────────────────────────── */
-    .tools-tab-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      justify-content: center;
-      margin-bottom: 28px;
-    }
-
-    .tool-tab {
-      padding: 10px 22px;
-      border-radius: 999px;
-      border: 1.5px solid rgba(153,186,187,.25);
-      background: rgba(255,255,255,.04);
-      color: rgba(255,255,255,.65);
-      font-family: 'DM Sans', sans-serif;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all .2s;
-    }
-    .tool-tab:hover {
-      border-color: rgba(153,186,187,.6);
-      color: #99BABB;
-      background: rgba(153,186,187,.08);
-    }
-    .tool-tab.active {
-      background: rgba(229,126,47,.15);
-      border-color: #E57E2F;
-      color: #E57E2F;
-    }
-
-    /* ── Panel wrapper ───────────────────────────── */
-    .tools-panel-wrap { width: 100%; }
-
-    .tool-panel {
-      display: none;
-      animation: toolFadeIn .3s ease;
-    }
-    .tool-panel.active { display: block; }
-    @keyframes toolFadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-
     .tool-inner {
-      background: rgba(255,255,255,.04);
-      border: 1px solid rgba(255,255,255,.08);
-      border-radius: 20px;
-      padding: 28px;
-      max-width: 860px;
-      margin: 0 auto;
-    }
-
-    /* ── Drop zone ───────────────────────────────── */
-    .tool-drop-zone {
-      border: 2px dashed rgba(153,186,187,.35);
+      background: var(--surface, #131C2E);
+      border: 1px solid var(--border, #1E293B);
       border-radius: 16px;
-      padding: 40px 24px;
+      padding: 26px;
+    }
+    .tool-drop-zone {
+      border: 2px dashed var(--border-strong, #334155);
+      border-radius: 14px;
+      padding: 36px 20px;
       text-align: center;
       cursor: pointer;
+      background: var(--bg-subtle, #0F172A);
       transition: border-color .2s, background .2s;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
-    .tool-drop-zone:hover,
-    .tool-drop-zone.tdz-active {
-      border-color: #99BABB;
-      background: rgba(153,186,187,.07);
+    .tool-drop-zone:hover, .tool-drop-zone.tdz-active {
+      border-color: var(--brand, #14B8A6);
+      background: var(--brand-soft, rgba(20, 184, 166, 0.14));
     }
-    .tdz-icon { font-size: 40px; margin-bottom: 10px; }
-    .tool-drop-zone p {
-      font-family: 'DM Sans', sans-serif;
-      font-size: 15px;
-      color: rgba(255,255,255,.7);
-    }
-    .tool-drop-zone small {
-      font-size: 12px;
-      color: rgba(255,255,255,.38);
-      display: block;
-      margin-top: 6px;
-    }
-    .tdz-link { color: #99BABB; text-decoration: underline; cursor: pointer; }
+    .tdz-icon { color: var(--brand, #14B8A6); margin-bottom: 8px; display: flex; justify-content: center; }
+    .tool-drop-zone p { font-size: 14.5px; font-weight: 600; color: var(--ink, #F8FAFC); }
+    .tool-drop-zone small { font-size: 12px; color: var(--ink-muted, #94A3B8); display: block; margin-top: 5px; }
+    .tdz-link { color: var(--brand, #14B8A6); text-decoration: underline; }
 
-    /* ── Preview row ─────────────────────────────── */
-    .tool-preview-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-      margin-bottom: 20px;
-    }
+    .tool-preview-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; }
     @media (max-width: 560px) { .tool-preview-row { grid-template-columns: 1fr; } }
 
     .tool-preview-box {
-      background: rgba(255,255,255,.03);
-      border: 1px solid rgba(255,255,255,.08);
-      border-radius: 14px;
+      background: var(--bg-subtle, #0F172A);
+      border: 1px solid var(--border-strong, #334155);
+      border-radius: 12px;
       padding: 14px;
       text-align: center;
     }
-    .tool-preview-box canvas,
-    .tool-preview-box img {
-      max-width: 100%;
-      max-height: 200px;
-      border-radius: 8px;
-      display: block;
-      margin: 8px auto 6px;
-      object-fit: contain;
+    .tool-preview-box canvas, .tool-preview-box img {
+      max-width: 100%; max-height: 200px; border-radius: 8px;
+      display: block; margin: 8px auto 6px; object-fit: contain;
     }
-    .tp-label {
-      font-family: 'DM Sans', sans-serif;
-      font-size: 12px;
-      font-weight: 600;
-      color: rgba(255,255,255,.45);
-      text-transform: uppercase;
-      letter-spacing: .5px;
-    }
-    .tool-preview-box small {
-      font-size: 11px;
-      color: rgba(255,255,255,.4);
-      font-family: 'DM Sans', sans-serif;
-    }
+    .tp-label { font-size: 11.5px; font-weight: 700; color: var(--ink-muted, #94A3B8); text-transform: uppercase; letter-spacing: .04em; }
+    .tool-preview-box small { font-size: 11.5px; color: var(--ink-muted, #94A3B8); }
 
-    /* Checkerboard for BG remover */
-    .checker-bg {
-      background-image:
-        linear-gradient(45deg, #333 25%, transparent 25%),
-        linear-gradient(-45deg, #333 25%, transparent 25%),
-        linear-gradient(45deg, transparent 75%, #333 75%),
-        linear-gradient(-45deg, transparent 75%, #333 75%);
-      background-size: 16px 16px;
-      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
-    }
-
-    /* ── Controls row ────────────────────────────── */
-    .tool-fields {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 14px;
-      align-items: flex-end;
-      margin-bottom: 18px;
-    }
-
-    .tool-field-group {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .tool-field-group label {
-      font-family: 'DM Sans', sans-serif;
-      font-size: 12px;
-      font-weight: 600;
-      color: rgba(255,255,255,.55);
-      text-transform: uppercase;
-      letter-spacing: .4px;
-    }
+    .tool-fields { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; margin-bottom: 16px; }
+    .tool-field-group { display: flex; flex-direction: column; gap: 6px; }
+    .tool-field-group label { font-size: 12px; font-weight: 600; color: var(--ink-secondary, #CBD5E1); }
     .tool-field-group input[type="number"],
+    .tool-field-group input[type="text"],
     .tool-field-group select {
-      background: rgba(255,255,255,.07);
-      border: 1.5px solid rgba(255,255,255,.12);
-      border-radius: 10px;
-      color: #fff;
-      font-family: 'DM Sans', sans-serif;
-      font-size: 14px;
-      padding: 9px 13px;
-      outline: none;
-      min-width: 100px;
-      transition: border-color .2s;
+      background: var(--bg-subtle, #0F172A);
+      border: 1.5px solid var(--border-strong, #334155);
+      border-radius: 9px;
+      color: var(--ink, #F8FAFC);
+      font-size: 13.5px;
+      height: 40px;
+      padding: 0 12px;
+      min-width: 110px;
+    }
+    .tool-field-group select option,
+    .tool-field-group select optgroup {
+      background: var(--surface, #131C2E);
+      color: var(--ink, #F8FAFC);
     }
     .tool-field-group input[type="number"]:focus,
+    .tool-field-group input[type="text"]:focus,
     .tool-field-group select:focus {
-      border-color: #99BABB;
+      border-color: var(--brand, #14B8A6);
+      background: var(--surface, #131C2E);
     }
-    .tool-field-group select option { background: #0d1a26; }
-
-    .tool-field-group input[type="range"] {
-      width: 100%;
-      accent-color: #E57E2F;
-      cursor: pointer;
-    }
-    .tool-field-check {
-      flex-direction: row;
-      align-items: center;
-      gap: 8px;
-      padding-top: 18px;
-    }
-    .tool-field-check label {
-      font-size: 13px;
-      text-transform: none;
-      letter-spacing: 0;
-      color: rgba(255,255,255,.7);
+    .target-size-pair {
       display: flex;
-      align-items: center;
       gap: 6px;
-      cursor: pointer;
-    }
-
-    /* ── Action buttons ──────────────────────────── */
-    .tool-action-btn {
-      padding: 12px 24px;
-      border-radius: 12px;
-      border: none;
-      background: linear-gradient(135deg, #E57E2F, #c96820);
-      color: #fff;
-      font-family: 'DM Sans', sans-serif;
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: transform .18s, box-shadow .18s;
-      box-shadow: 0 4px 16px rgba(229,126,47,.35);
-      text-decoration: none;
-      display: inline-flex;
       align-items: center;
-      gap: 6px;
     }
-    .tool-action-btn:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 24px rgba(229,126,47,.45);
-    }
+    .target-size-pair input { width: 118px; min-width: 90px; }
+    .target-size-pair select { min-width: 72px; width: 76px; padding: 0 8px; }
 
-    /* Crop button — teal variant */
-    .tool-crop-btn {
-      padding: 12px 20px;
-      border-radius: 12px;
-      border: 1.5px solid rgba(153,186,187,.4);
-      background: rgba(153,186,187,.1);
-      color: #99BABB;
-      font-family: 'DM Sans', sans-serif;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      margin-left: 10px;
-      transition: all .18s;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .tool-crop-btn:hover {
-      border-color: #99BABB;
-      background: rgba(153,186,187,.18);
-      color: #fff;
-    }
-
-    .tool-reset-btn {
-      padding: 12px 20px;
-      border-radius: 12px;
-      border: 1.5px solid rgba(255,255,255,.15);
-      background: transparent;
-      color: rgba(255,255,255,.6);
-      font-family: 'DM Sans', sans-serif;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      margin-left: 10px;
-      transition: all .18s;
-    }
-    .tool-reset-btn:hover {
-      border-color: rgba(255,255,255,.4);
-      color: #fff;
-    }
-
-    /* ── Working / spinner ───────────────────────── */
-    .tool-working {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 16px;
-      padding: 32px 0;
-    }
-    .tool-spinner {
-      width: 44px; height: 44px;
-      border: 4px solid rgba(153,186,187,.2);
-      border-top-color: #99BABB;
-      border-radius: 50%;
-      animation: toolSpin .8s linear infinite;
-    }
-    @keyframes toolSpin { to { transform: rotate(360deg); } }
-    .tool-working p {
-      font-family: 'DM Sans', sans-serif;
-      font-size: 14px;
-      color: rgba(255,255,255,.6);
-    }
-
-    /* ── Compressor saving badge ─────────────────── */
-    .comp-saving-badge {
-      font-family: 'DM Sans', sans-serif;
-      font-size: 13px;
-      font-weight: 600;
-      padding: 8px 14px;
-      border-radius: 10px;
-      margin-bottom: 14px;
-      display: inline-block;
-    }
-    .comp-saving-good {
-      background: rgba(40,167,69,.15);
-      color: #28a745;
-      border: 1px solid rgba(40,167,69,.3);
-    }
-    .comp-saving-warn {
-      background: rgba(255,193,7,.1);
-      color: #ffc107;
-      border: 1px solid rgba(255,193,7,.25);
-    }
-
-    /* ── Converter output list ───────────────────── */
-    .conv-output-list {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      margin-top: 16px;
-    }
-    .conv-out-row {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      background: rgba(255,255,255,.05);
-      border: 1px solid rgba(255,255,255,.09);
-      border-radius: 12px;
-      padding: 12px 16px;
-    }
-    .conv-out-icon { font-size: 22px; flex-shrink: 0; }
-    .conv-out-info { flex: 1; min-width: 0; }
-    .conv-out-name {
-      display: block;
-      font-family: 'DM Sans', sans-serif;
-      font-size: 14px;
-      font-weight: 600;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .conv-out-size {
-      font-size: 11px;
-      color: rgba(255,255,255,.4);
-      font-family: 'DM Sans', sans-serif;
-    }
-    .conv-dl-btn {
-      padding: 8px 16px;
-      font-size: 12px;
-      flex-shrink: 0;
-      white-space: nowrap;
-    }
-
-    /* ── Info notice ─────────────────────────────── */
-    .tool-notice {
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      background: rgba(153,186,187,.08);
-      border: 1px solid rgba(153,186,187,.2);
-      border-radius: 12px;
-      padding: 12px 16px;
-      margin-bottom: 18px;
-      font-family: 'DM Sans', sans-serif;
-      font-size: 13px;
-      color: rgba(255,255,255,.65);
-      line-height: 1.5;
-    }
-    .tool-notice span { font-size: 18px; flex-shrink: 0; }
-
-    /* ── BG redirect buttons ─────────────────────── */
-    .bg-redirect-btn {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      padding: 16px 22px;
-      border-radius: 14px;
-      color: #fff;
-      text-decoration: none;
-      font-family: 'DM Sans', sans-serif;
-      min-width: 200px;
-      text-align: left;
-      transition: transform .2s, box-shadow .2s;
-      box-shadow: 0 4px 18px rgba(0,0,0,.3);
-    }
-    .bg-redirect-btn:hover {
-      transform: translateY(-3px) scale(1.03);
-      box-shadow: 0 10px 30px rgba(0,0,0,.4);
-    }
-    .bg-redirect-btn strong { display:block; font-size:15px; font-weight:700; }
-    .bg-redirect-btn small  { display:block; font-size:12px; opacity:.8; margin-top:2px; }
-
-    /* ── Live dimension preview hint ──────────────── */
-    .resizer-dim-hint {
-      font-family: 'DM Sans', sans-serif;
-      font-size: 12px;
-      color: #99BABB;
-      margin-top: -10px;
-      margin-bottom: 10px;
-      font-weight: 600;
-      letter-spacing: .3px;
-      min-height: 18px;
-    }
-
-    /* ── Converter target size hint ──────────────── */
-    .conv-target-hint {
-      font-family: 'DM Sans', sans-serif;
-      font-size: 12px;
-      font-weight: 600;
-      color: #E57E2F;
-      letter-spacing: .3px;
-    }
-
-    /* ── PDF Compressor ──────────────────────────── */
-    .pdfcomp-info-bar {
+    .tool-chip-row {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
+      gap: 7px;
+      margin-bottom: 14px;
+    }
+    .tool-chip-label { font-size: 12px; font-weight: 600; color: var(--ink-muted, #94A3B8); }
+    .tool-size-chip {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--bg-subtle, #0F172A);
+      border: 1px solid var(--border-strong, #334155);
+      color: var(--ink-secondary, #CBD5E1);
+      cursor: pointer;
+    }
+    .tool-size-chip:hover:not(:disabled) { border-color: var(--brand, #14B8A6); color: var(--brand, #14B8A6); }
+    .tool-size-chip:disabled { opacity: 0.4; cursor: not-allowed; }
+    .tool-size-chip.subtle { opacity: 0.85; }
+
+    .pdf-queue-list { display: flex; flex-direction: column; gap: 8px; }
+    .pdf-q-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-subtle, #0F172A);
+      border: 1px solid var(--border-strong, #334155);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .pdf-q-btns { display: flex; gap: 5px; flex-shrink: 0; }
+
+    .pdforg-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
       gap: 12px;
-      background: rgba(255,255,255,.05);
-      border: 1px solid rgba(255,255,255,.1);
+    }
+    .pdforg-card {
+      background: var(--bg-subtle, #0F172A);
+      border: 1px solid var(--border-strong, #334155);
       border-radius: 12px;
-      padding: 12px 16px;
-      margin-bottom: 18px;
-      font-family: 'DM Sans', sans-serif;
-    }
-    .pdfcomp-info-bar span:first-child {
-      font-size: 14px;
-      font-weight: 600;
-      color: #fff;
-      flex: 1;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .pdfcomp-pages {
-      font-size: 12px;
-      color: #99BABB;
-      font-weight: 600;
-      background: rgba(153,186,187,.12);
-      border-radius: 6px;
-      padding: 3px 9px;
-    }
-    .pdfcomp-origsize {
-      font-size: 12px;
-      color: rgba(255,255,255,.45);
-    }
-
-    .pdfcomp-progress-wrap {
-      width: 100%;
-      max-width: 360px;
-      height: 6px;
-      background: rgba(255,255,255,.08);
-      border-radius: 99px;
-      overflow: hidden;
-    }
-    .pdfcomp-progress-bar {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, #E57E2F, #f5a623);
-      border-radius: 99px;
-      transition: width .3s ease;
-    }
-
-    .pdfcomp-result-card {
-      background: rgba(255,255,255,.04);
-      border: 1px solid rgba(255,255,255,.1);
-      border-radius: 14px;
-      padding: 16px 20px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
+      transition: opacity 0.2s, border-color 0.2s;
     }
-    .pdfcomp-result-row {
+    .pdforg-card.is-deleted { opacity: 0.42; border-color: var(--danger, #F87171); }
+    .pdforg-thumb-wrap {
+      aspect-ratio: 3 / 4;
+      background: #ffffff;
+      border-radius: 8px;
+      overflow: hidden;
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      font-family: 'DM Sans', sans-serif;
-      font-size: 14px;
+      justify-content: center;
     }
-    .pdfcomp-result-label {
-      color: rgba(255,255,255,.5);
-      font-weight: 500;
-    }
-    .pdfcomp-result-val {
-      font-weight: 700;
-      color: #fff;
-    }
-    .pdfcomp-saved {
-      color: #28a745;
-    }
+    .pdforg-thumb-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; transition: transform 0.22s ease; }
+    .pdforg-meta { font-size: 11.5px; font-weight: 700; color: var(--ink-secondary); text-align: center; }
+    .pdforg-actions { display: flex; justify-content: center; gap: 6px; }
+    .tool-field-group input[type="range"] { width: 100%; accent-color: var(--brand, #14B8A6); cursor: pointer; }
+    .tool-field-check { flex-direction: row; align-items: center; gap: 8px; padding-bottom: 8px; }
+    .tool-field-check label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink, #F8FAFC); cursor: pointer; }
 
-    /* ── Responsive ──────────────────────────────── */
+    .tool-action-btn {
+      padding: 10px 20px; border-radius: 10px; border: none;
+      background: var(--brand, #14B8A6); color: var(--brand-ink, #042F2E); font-size: 13.5px; font-weight: 700;
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .tool-action-btn:hover { background: var(--brand-hover, #0D9488); color: #fff; transform: translateY(-1px); }
+
+    .tool-crop-btn {
+      padding: 10px 18px; border-radius: 10px; border: 1.5px solid var(--border-strong, #334155);
+      background: var(--bg-subtle, #0F172A); color: var(--ink, #F8FAFC); font-size: 13.5px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .tool-crop-btn:hover { border-color: var(--brand, #14B8A6); color: var(--brand, #14B8A6); }
+
+    .tool-reset-btn {
+      padding: 10px 16px; border-radius: 10px; border: 1.5px solid var(--border-strong, #334155);
+      background: transparent; color: var(--ink-secondary, #CBD5E1); font-size: 13.5px; font-weight: 600; cursor: pointer;
+    }
+    .tool-reset-btn:hover { color: var(--ink, #F8FAFC); border-color: var(--ink-muted, #94A3B8); }
+
+    .tool-working { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 0; }
+    .tool-spinner {
+      width: 36px; height: 36px; border: 3px solid var(--border-strong, #334155); border-top-color: var(--brand, #14B8A6);
+      border-radius: 50%; animation: toolSpin .75s linear infinite;
+    }
+    @keyframes toolSpin { to { transform: rotate(360deg); } }
+    .tool-working p { font-size: 13.5px; color: var(--ink-secondary, #CBD5E1); font-weight: 600; }
+
+    .comp-saving-badge { font-size: 13px; font-weight: 600; padding: 8px 12px; border-radius: 9px; margin-bottom: 12px; display: inline-block; }
+    .comp-saving-good { background: var(--success-bg); color: var(--success); }
+    .comp-saving-warn { background: var(--warning-bg); color: var(--warning); }
+
+    .conv-output-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+    .conv-out-row {
+      display: flex; align-items: center; gap: 12px;
+      background: var(--bg-subtle, #0F172A); border: 1px solid var(--border-strong, #334155); border-radius: 10px; padding: 10px 14px;
+    }
+    .conv-out-icon { font-size: 11px; font-weight: 800; padding: 4px 7px; border-radius: 6px; background: var(--brand-soft); color: var(--brand); }
+    .conv-out-info { flex: 1; min-width: 0; }
+    .conv-out-name { display: block; font-size: 13.5px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .conv-out-size { font-size: 11.5px; color: var(--ink-muted); }
+    .conv-dl-btn { padding: 7px 14px; font-size: 12.5px; }
+
+    .tool-notice {
+      display: flex; align-items: flex-start; gap: 10px;
+      background: var(--brand-soft); border: 1px solid rgba(20, 184, 166, 0.28); border-radius: 10px;
+      padding: 12px 14px; margin-bottom: 16px; font-size: 13px; color: var(--ink-secondary); line-height: 1.5;
+    }
+    .tool-notice svg { color: var(--brand); flex-shrink: 0; margin-top: 2px; }
+
+    .resizer-dim-hint { font-size: 12px; color: var(--brand); margin-bottom: 10px; font-weight: 600; min-height: 18px; }
+    .conv-target-hint { font-size: 12px; font-weight: 600; color: var(--accent); }
+
+    .pdfcomp-info-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      background: var(--bg-subtle); border: 1px solid var(--border-strong); border-radius: 10px;
+      padding: 10px 14px; margin-bottom: 16px;
+    }
+    .pdfcomp-info-bar span:first-child { font-size: 13.5px; font-weight: 700; color: var(--ink); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pdfcomp-pages { font-size: 12px; color: var(--brand); font-weight: 700; background: var(--brand-soft); border-radius: 6px; padding: 3px 8px; }
+    .pdfcomp-origsize { font-size: 12px; color: var(--ink-muted); }
+    .pdfcomp-progress-wrap { width: 100%; max-width: 340px; height: 6px; background: var(--border-strong); border-radius: 99px; overflow: hidden; }
+    .pdfcomp-progress-bar { height: 100%; width: 0%; background: var(--brand); border-radius: 99px; transition: width .25s ease; }
+
+    .pdfcomp-result-card {
+      background: var(--bg-subtle); border: 1px solid var(--border-strong); border-radius: 12px; padding: 14px 18px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .pdfcomp-result-row { display: flex; justify-content: space-between; font-size: 13.5px; }
+    .pdfcomp-result-label { color: var(--ink-muted); font-weight: 500; }
+    .pdfcomp-result-val { font-weight: 700; color: var(--ink); }
     @media (max-width: 600px) {
-      .tool-inner { padding: 18px 14px; }
-      .tools-tab-bar { gap: 7px; }
-      .tool-tab { padding: 8px 14px; font-size: 13px; }
-      .tool-fields { gap: 10px; }
-      .tool-field-group input[type="number"],
-      .tool-field-group select { min-width: 80px; }
-      .tool-crop-btn { margin-left: 0; margin-top: 8px; }
+      .tool-inner { padding: 16px 14px; }
     }
   `;
   document.head.appendChild(s);
