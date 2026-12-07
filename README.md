@@ -3,7 +3,7 @@
 A full-stack web application for **Verma Enterprises** (Authorised Digital Seva, CSC Centre & Printing Hub in West Champaran, Bihar). Customers can apply online for government, education, printing, ID card, and pension/welfare services, browse and directly order **Shaadi / Marriage Card** samples, track progress live, download 1-page PDF invoices, and use free client-side document/image tools without signing in.
 
 **Live site:** [https://vermaenterprises.vercel.app/](https://vermaenterprises.vercel.app/)  
-**Support:** +91 95468 53220 · `vermaenterprises220@gmail.com`
+**Support:** +91 xxxxxxxxxx · `xxxxxxxxxxx`
 
 ---
 
