@@ -33,7 +33,10 @@ function toggleAdminTheme() {
 }
 
 function resolveFileURL(path) {
-  if (!path) return "";
+  if (path && typeof path === "object") {
+    path = path.fileUrl || path.url || path.path || "";
+  }
+  if (!path || typeof path !== "string") return "";
   const full = path.startsWith("http") ? path : `${BACKEND}/${path}`;
   return Core() ? Core().optimizeImageUrl(full, 1200) : full;
 }
@@ -79,30 +82,108 @@ function toggleAdminDrawer(forceOpen) {
   backdrop?.classList.toggle("hidden", !open);
 }
 
+const ADMIN_PAGE_META = {
+  "#dashboard": { title: "Overview", subtitle: "Snapshot of live orders, pending work, and quick links" },
+  "#ordersSection": { title: "Orders", subtitle: "Review customer applications, timelines, and final work uploads" },
+  "#servicesSection": { title: "Services", subtitle: "Create services, configure fees, and manage catalog items" },
+  "#cardsSection": { title: "Shaadi Cards", subtitle: "Add wedding card samples, custom sizes, pricing, and stock" },
+  "#revenueSection": { title: "Revenue", subtitle: "Daily, weekly, monthly, and total completed earnings" }
+};
+
+let viewTransitionTimer = null;
+let viewEnterRaf = null;
+let activeViewHash = null;
+
+function activateIncomingView(targetEl, validHash) {
+  document.querySelectorAll(".admin-view").forEach(section => {
+    const isTarget = section === targetEl;
+    section.classList.remove("is-leaving");
+    if (!isTarget) {
+      section.classList.add("hidden");
+      section.classList.remove("is-active", "is-entering");
+    }
+  });
+
+  if (targetEl) {
+    targetEl.classList.add("is-entering");
+    targetEl.classList.remove("hidden", "is-active");
+    void targetEl.offsetWidth;
+    viewEnterRaf = requestAnimationFrame(() => {
+      viewEnterRaf = requestAnimationFrame(() => {
+        targetEl.classList.remove("is-entering");
+        targetEl.classList.add("is-active");
+      });
+    });
+  }
+
+  activeViewHash = validHash;
+  if (validHash === "#revenueSection") {
+    requestAnimationFrame(() => {
+      drawCharts(lastChartMetrics.today, lastChartMetrics.week, lastChartMetrics.month, lastChartMetrics.total);
+    });
+  }
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function showAdminPage(hash, { immediate = false } = {}) {
+  const validHash = ADMIN_PAGE_META[hash] ? hash : "#dashboard";
+  const targetId = validHash.slice(1);
+  const targetEl = document.getElementById(targetId);
+
+  clearTimeout(viewTransitionTimer);
+  cancelAnimationFrame(viewEnterRaf);
+
+  document.querySelectorAll(".admin-menu a").forEach(a => {
+    a.classList.toggle("active", a.getAttribute("href") === validHash);
+  });
+
+  const meta = ADMIN_PAGE_META[validHash];
+  const topbarText = document.querySelector(".topbar-left");
+  if (!immediate && topbarText && activeViewHash && activeViewHash !== validHash) {
+    topbarText.classList.add("is-fading");
+    setTimeout(() => {
+      setText("adminPageTitle", meta.title);
+      setText("adminPageSubtitle", meta.subtitle);
+      topbarText.classList.remove("is-fading");
+    }, 110);
+  } else {
+    topbarText?.classList.remove("is-fading");
+    setText("adminPageTitle", meta.title);
+    setText("adminPageSubtitle", meta.subtitle);
+  }
+
+  const outgoing = Array.from(document.querySelectorAll(".admin-view")).filter(
+    el => !el.classList.contains("hidden") && el.id !== targetId
+  );
+
+  if (immediate || !outgoing.length) {
+    activateIncomingView(targetEl, validHash);
+    return;
+  }
+
+  outgoing.forEach(el => {
+    el.classList.remove("is-active", "is-entering");
+    el.classList.add("is-leaving");
+  });
+
+  viewTransitionTimer = setTimeout(() => {
+    activateIncomingView(targetEl, validHash);
+  }, 175);
+}
+
 function navigateToAdminHash(hash, fromPopState = false) {
-  const cleanHash = hash || "#dashboard";
-  const navLink = document.querySelector(`.admin-menu a[href="${cleanHash}"]`);
-  document.querySelectorAll(".admin-menu a").forEach(a => a.classList.remove("active"));
-  if (navLink) navLink.classList.add("active");
+  const cleanHash = ADMIN_PAGE_META[hash] ? hash : "#dashboard";
   sessionStorage.setItem("ve_admin_hash", cleanHash);
   if (!fromPopState && history.state?.hash !== cleanHash) {
     history.pushState({ veAdminActive: true, hash: cleanHash }, "", window.location.pathname + cleanHash);
   }
-  const target = document.getElementById(cleanHash.replace(/^#/, ""));
-  if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+  showAdminPage(cleanHash);
 }
 
 function setActiveNav(el, ev, fromPopState = false) {
   if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
   const hash = el?.getAttribute?.("href") || "#dashboard";
-  document.querySelectorAll(".admin-menu a").forEach(a => a.classList.remove("active"));
-  if (el) el.classList.add("active");
-  sessionStorage.setItem("ve_admin_hash", hash);
-  if (!fromPopState && history.state?.hash !== hash) {
-    history.pushState({ veAdminActive: true, hash }, "", window.location.pathname + hash);
-  }
-  const target = document.getElementById(hash.replace(/^#/, ""));
-  if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+  navigateToAdminHash(hash, fromPopState);
 }
 
 function updatePendingNavBadge(count) {
@@ -177,9 +258,7 @@ async function initAdmin() {
     adminSessionGuard.start();
   }
 
-  if (initialHash && initialHash !== "#dashboard") {
-    setTimeout(() => navigateToAdminHash(initialHash, true), 120);
-  }
+  showAdminPage(initialHash, { immediate: true });
 
   setupPriceCalculator();
   setupSearchBindings();
@@ -217,6 +296,7 @@ async function initAdmin() {
     loadOrders(true),
     loadAdminCards()
   ]);
+  if (typeof renderOverviewSummary === "function") renderOverviewSummary();
 }
 
 /* PRICE CALCULATOR */
@@ -242,13 +322,26 @@ function calculateEditTotal() {
 /* DEBOUNCED SEARCH BINDINGS */
 let allServices = [];
 let allOrders   = [];
+let activeOrderStatus = "all";
 let serviceFilter = { search: "", category: "all", sort: "default" };
+
+function setOrderStatusFilter(status, btnEl) {
+  activeOrderStatus = status || "all";
+  document.querySelectorAll("#orderStatusTabs .ost-btn").forEach(b => b.classList.remove("active"));
+  if (btnEl) btnEl.classList.add("active");
+  applyOrderFilter();
+}
 
 function setupSearchBindings() {
   const orderSearchEl = document.getElementById("searchBox");
   if (orderSearchEl) {
     const filterOrdersDebounced = Core()
-      ? Core().debounce(() => applyOrderFilter(), 220)
+      ? Core().debounce(() => {
+          if (orderSearchEl.value.trim() && sessionStorage.getItem("ve_admin_hash") !== "#ordersSection") {
+            navigateToAdminHash("#ordersSection");
+          }
+          applyOrderFilter();
+        }, 220)
       : () => applyOrderFilter();
     orderSearchEl.addEventListener("input", filterOrdersDebounced);
   }
@@ -283,6 +376,7 @@ async function loadServices() {
       : await fetch(`${API}/services`).then(r => r.json());
     allServices = Array.isArray(data) ? data : [];
     renderFilteredServices();
+    if (typeof renderOverviewSummary === "function") renderOverviewSummary();
   } catch (err) {
     console.error("Failed to load services:", err);
   }
@@ -525,7 +619,7 @@ async function loadOrders(forceRefresh = false) {
 
 function applyOrderFilter() {
   const search = (document.getElementById("searchBox")?.value || "").toLowerCase().trim();
-  const filtered = search
+  const searchMatched = search
     ? allOrders.filter(o => {
         const name = o.service?.name || (o.cardOrderDetails?.cardTitle
           ? `${o.cardOrderDetails.cardTitle} (${o.cardOrderDetails.quantity || 1} pcs)`
@@ -536,8 +630,47 @@ function applyOrderFilter() {
       })
     : allOrders;
 
-  updateStats(filtered);
-  renderOrders(filtered);
+  updateStats(searchMatched);
+  const statusFiltered = activeOrderStatus === "all"
+    ? searchMatched
+    : searchMatched.filter(o => o.status === activeOrderStatus);
+  renderOrders(statusFiltered);
+  renderOverviewSummary();
+}
+
+function renderOverviewSummary() {
+  const box = document.getElementById("overviewPendingList");
+  const pendingList = allOrders.filter(o => o.status === "pending");
+  const ovOrders = document.getElementById("ovOrdersMeta");
+  const ovServices = document.getElementById("ovServicesMeta");
+  const ovCards = document.getElementById("ovCardsMeta");
+  const ovRev = document.getElementById("ovRevenueMeta");
+
+  if (ovOrders) ovOrders.textContent = `${pendingList.length} pending review · ${allOrders.length} total`;
+  if (ovServices) ovServices.textContent = `${allServices.length} active service(s)`;
+  if (ovCards) ovCards.textContent = `${allAdminCards.length} wedding card sample(s)`;
+  if (ovRev) ovRev.textContent = `All-time gross ₹${Number(lastChartMetrics.total || 0).toLocaleString("en-IN")}`;
+
+  if (!box) return;
+  if (!pendingList.length) {
+    box.innerHTML = `<p style="color:var(--ink-muted);font-size:13.5px;">All caught up — zero pending orders right now.</p>`;
+    return;
+  }
+
+  box.innerHTML = pendingList.slice(0, 4).map(order => {
+    const isCardOrder = order.orderType === "marriage-card" || (!order.service && Boolean(order.cardOrderDetails?.cardTitle));
+    const title = isCardOrder
+      ? `${order.cardOrderDetails?.cardTitle || "Marriage Card"} (${order.cardOrderDetails?.quantity || 1} pcs)`
+      : (order.service?.name || "Service");
+    return `
+      <div class="overview-pending-item">
+        <div>
+          <strong>${escHtml(title)}</strong>
+          <span>${escHtml(order.user?.name || "User")} · ${escHtml(order.timelineStage || "Order Placed")}</span>
+        </div>
+        <button type="button" class="btn-secondary-sm" onclick="navigateToAdminHash('#ordersSection')">Review</button>
+      </div>`;
+  }).join("");
 }
 
 function updateStats(orders) {
@@ -866,8 +999,8 @@ function drawCharts(today, week, month, total) {
   if (lineChartInstance) lineChartInstance.destroy();
 
   const isDark     = document.documentElement.getAttribute("data-theme") !== "light";
-  const tickColor  = isDark ? "#A6AAC2" : "#43475F";
-  const gridColor  = isDark ? "rgba(255, 255, 255, 0.08)" : "#DDE1EE";
+  const tickColor  = isDark ? "#C9B6FF" : "#0A0910";
+  const gridColor  = isDark ? "rgba(201, 182, 255, 0.12)" : "#DDD5FF";
   const scaleCfg = {
     x: { grid: { display: false }, ticks: { color: tickColor, font: { size: 12 } } },
     y: { grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 12 } } }
@@ -880,7 +1013,7 @@ function drawCharts(today, week, month, total) {
       datasets: [{
         label: "Revenue (₹)",
         data: [today, week, month, total],
-        backgroundColor: ["#F59E0B", "#818CF8", "#6366F1", "#4338CA"],
+        backgroundColor: ["#C9B6FF", "#FF8354", "#FF5B1F", "#9E82FF"],
         borderRadius: 8
       }]
     },
@@ -897,10 +1030,10 @@ function drawCharts(today, week, month, total) {
         fill: true,
         tension: 0.35,
         borderWidth: 2.5,
-        borderColor: isDark ? "#818CF8" : "#4F46E5",
-        backgroundColor: isDark ? "rgba(129, 140, 248, 0.16)" : "rgba(79, 70, 229, 0.12)",
-        pointBackgroundColor: "#F59E0B",
-        pointBorderColor: isDark ? "#171824" : "#FFFFFF",
+        borderColor: "#FF5B1F",
+        backgroundColor: isDark ? "rgba(255, 91, 31, 0.18)" : "rgba(255, 91, 31, 0.12)",
+        pointBackgroundColor: "#C9B6FF",
+        pointBorderColor: isDark ? "#0A0910" : "#FFFFFF",
         pointBorderWidth: 2,
         pointRadius: 5
       }]
@@ -1033,6 +1166,7 @@ async function loadAdminCards(forceRefresh = false) {
 
     allAdminCards = Array.isArray(data?.cards) ? data.cards : [];
     renderAdminCards();
+    if (typeof renderOverviewSummary === "function") renderOverviewSummary();
   } catch (err) {
     console.error("Load admin cards error:", err);
     grid.innerHTML = `<p style="padding:18px;color:var(--ink-muted);">Failed to load Shaadi cards.</p>`;
@@ -1249,9 +1383,9 @@ function showToast(msg) {
     toast = document.createElement("div");
     toast.id = "adminToast";
     toast.style.cssText = `
-      position:fixed;bottom:24px;right:24px;background:var(--surface-elev,#1E2030);color:var(--ink,#F4F4F9);
+      position:fixed;bottom:24px;right:24px;background:var(--surface-elev,#201B36);color:var(--ink,#F5F2FF);
       padding:12px 18px;border-radius:12px;font-weight:600;font-size:13.5px;
-      z-index:9999;box-shadow:0 14px 32px rgba(0,0,0,.45);border:1px solid var(--brand-border,#6366F1);
+      z-index:9999;box-shadow:0 14px 32px rgba(4,3,10,.6);border:1px solid var(--accent,#C9B6FF);
       transition:transform .28s ease,opacity .28s ease;transform:translateY(40px);opacity:0;
     `;
     document.body.appendChild(toast);
