@@ -40,10 +40,36 @@ const userSchema = new mongoose.Schema({
     lastLoginAt: {
         type: Date,
         default: null
+    },
+
+    telegramChatId: {
+        type: String,
+        default: "",
+        trim: true
+    },
+
+    telegramUsername: {
+        type: String,
+        default: "",
+        trim: true
+    },
+
+    telegramLinkCode: {
+        type: String,
+        default: "",
+        trim: true
+    },
+
+    telegramLinkedAt: {
+        type: Date,
+        default: null
     }
 }, {
     timestamps: true
 });
+
+userSchema.index({ telegramChatId: 1 });
+userSchema.index({ telegramLinkCode: 1 });
 
 const User = mongoose.models.User || mongoose.model("User", userSchema);
 

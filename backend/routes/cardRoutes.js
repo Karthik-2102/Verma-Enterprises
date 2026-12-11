@@ -4,6 +4,7 @@ const MarriageCard = require("../models/MarriageCard");
 const authMiddleware = require("../middleware/authMiddleware");
 const adminMiddleware = require("../middleware/adminMiddleware");
 const { upload } = require("../middleware/uploadMiddleware");
+const { emitBroadcastNotification } = require("../utils/notificationHub");
 
 function parseNumber(val, fallback = 0) {
     const num = Number(val);
@@ -94,6 +95,12 @@ router.post(
                 imageUrl: uploaded[0],
                 galleryUrls: uploaded,
                 isActive: true
+            });
+
+            emitBroadcastNotification({
+                type: "card",
+                title: `New Shaadi Card Sample: ${card.title}`,
+                message: `Size: ${card.actualSize} · Starts at Rs. ${Number(card.price || 0).toLocaleString("en-IN")} (${card.priceUnit}).`
             });
 
             res.status(201).json({ success: true, card });

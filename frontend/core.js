@@ -17,24 +17,30 @@
     }
 
     const candidates = ["http://127.0.0.1:5000", "http://localhost:5000"];
-    for (const origin of candidates) {
+    const probes = candidates.map(origin => {
       const ctrl = new AbortController();
-      const tid  = setTimeout(() => ctrl.abort(), 450);
-      try {
-        const res = await fetch(`${origin}/api/health`, { signal: ctrl.signal });
-        clearTimeout(tid);
-        if (res.ok) {
-          _detectedOrigin = origin;
-          API_BASE = `${origin}/api`;
-          return _detectedOrigin;
-        }
-      } catch {
-        clearTimeout(tid);
-      }
-    }
+      const tid = setTimeout(() => ctrl.abort(), 350);
+      return fetch(`${origin}/api/health`, { signal: ctrl.signal })
+        .then(res => {
+          clearTimeout(tid);
+          if (res.ok) return origin;
+          throw new Error("unhealthy");
+        })
+        .catch(err => {
+          clearTimeout(tid);
+          throw err;
+        });
+    });
 
-    _detectedOrigin = PROD_ORIGIN;
-    return _detectedOrigin;
+    try {
+      const winner = await Promise.any(probes);
+      _detectedOrigin = winner;
+      API_BASE = `${winner}/api`;
+      return _detectedOrigin;
+    } catch {
+      _detectedOrigin = PROD_ORIGIN;
+      return _detectedOrigin;
+    }
   }
 
   /* ── 1. IN-FLIGHT DEDUP, CANCELLATION & MEMORY CACHE */

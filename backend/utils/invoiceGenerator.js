@@ -66,6 +66,15 @@ function buildInvoiceBuffer(order) {
             const total       = isCardOrder
                 ? Number(cardDetails.totalPrice ?? appCharge)
                 : Number(service.finalPrice ?? (appCharge + servCharge));
+            const payStatus   = order.paymentStatus || "unpaid";
+            const paidAmt     = payStatus === "paid" ? total : Math.min(total, Math.max(0, Number(order.paidAmount) || 0));
+            const dueAmt      = payStatus === "paid" ? 0 : Math.max(0, total - paidAmt);
+
+            const pillBg = payStatus === "paid" ? "#065F46" : (payStatus === "advance" ? "#4C1D95" : "#9A3412");
+            const pillFg = payStatus === "paid" ? "#A7F3D0" : (payStatus === "advance" ? "#DDD6FE" : "#FED7AA");
+            const pillTxt = payStatus === "paid"
+                ? "PAID · COMPLETED"
+                : (payStatus === "advance" ? "ADVANCE PAID" : "UNPAID · DUE");
 
             /* Zero bottom margin prevents PDFKit from auto-splitting to Page 2/3 */
             const doc = new PDFDocument({
@@ -127,9 +136,9 @@ function buildInvoiceBuffer(order) {
                });
 
             /* Status Pill */
-            doc.roundedRect(W - M - 94, 83, 94, 18, 9).fill("#065F46");
-            doc.font("Helvetica-Bold").fontSize(8).fillColor("#A7F3D0")
-               .text("PAID · COMPLETED", W - M - 94, 88, { width: 94, align: "center", lineBreak: false });
+            doc.roundedRect(W - M - 102, 83, 102, 18, 9).fill(pillBg);
+            doc.font("Helvetica-Bold").fontSize(7.8).fillColor(pillFg)
+               .text(pillTxt, W - M - 102, 88, { width: 102, align: "center", lineBreak: false });
 
             /* ── 2. TWO-COLUMN INFO CARDS (136..244 pt) ── */
             const cardY = 136;
@@ -227,19 +236,30 @@ function buildInvoiceBuffer(order) {
             doc.font("Helvetica-Bold").fontSize(8.3).fillColor("#0F766E");
             addClickableText(doc, "WhatsApp Help: +91 95468 53220", M + 12, sumY + 70, SHOP_INFO.waHref, { width: 240 });
 
-            /* Right box: Totals Summary */
-            const totX = W - M - 226;
-            doc.font("Helvetica").fontSize(9).fillColor("#475569")
-               .text("Application Charge", totX, sumY + 4, { width: 130, lineBreak: false })
-               .text(`Rs. ${appCharge.toLocaleString("en-IN")}`, totX + 130, sumY + 4, { width: 96, align: "right", lineBreak: false })
-               .text("Service Charge", totX, sumY + 22, { width: 130, lineBreak: false })
-               .text(`Rs. ${servCharge.toLocaleString("en-IN")}`, totX + 130, sumY + 22, { width: 96, align: "right", lineBreak: false });
+            /* Right box: Totals & Payment Calculation */
+            const totX = W - M - 230;
+            doc.font("Helvetica").fontSize(8.6).fillColor("#475569")
+               .text("Application Charge", totX, sumY - 2, { width: 130, lineBreak: false })
+               .text(`Rs. ${appCharge.toLocaleString("en-IN")}`, totX + 130, sumY - 2, { width: 100, align: "right", lineBreak: false })
+               .text("Service Charge", totX, sumY + 13, { width: 130, lineBreak: false })
+               .text(`Rs. ${servCharge.toLocaleString("en-IN")}`, totX + 130, sumY + 13, { width: 100, align: "right", lineBreak: false })
+               .text("Amount Paid", totX, sumY + 28, { width: 130, lineBreak: false });
+            doc.font("Helvetica-Bold").fontSize(8.6).fillColor(paidAmt > 0 ? "#047857" : "#64748B")
+               .text(`Rs. ${paidAmt.toLocaleString("en-IN")}`, totX + 130, sumY + 28, { width: 100, align: "right", lineBreak: false });
+            doc.font("Helvetica").fontSize(8.6).fillColor("#475569")
+               .text("Balance Due", totX, sumY + 43, { width: 130, lineBreak: false });
+            doc.font("Helvetica-Bold").fontSize(8.6).fillColor(dueAmt > 0 ? "#B45309" : "#047857")
+               .text(`Rs. ${dueAmt.toLocaleString("en-IN")}`, totX + 130, sumY + 43, { width: 100, align: "right", lineBreak: false });
 
-            doc.roundedRect(totX, sumY + 44, 226, 44, 8).fill("#090E1A");
-            doc.font("Helvetica-Bold").fontSize(10.5).fillColor("#FFFFFF")
-               .text("TOTAL AMOUNT PAID", totX + 14, sumY + 60, { width: 120, lineBreak: false });
-            doc.font("Helvetica-Bold").fontSize(15).fillColor("#14B8A6")
-               .text(`Rs. ${total.toLocaleString("en-IN")}`, totX + 124, sumY + 57, { width: 88, align: "right", lineBreak: false });
+            doc.roundedRect(totX, sumY + 60, 230, 40, 8).fill("#0A0910");
+            const totLabel = payStatus === "paid"
+                ? "TOTAL PAID"
+                : (payStatus === "advance" ? "BALANCE DUE" : "UNPAID · DUE");
+            const boxAmount = payStatus === "paid" ? total : dueAmt;
+            doc.font("Helvetica-Bold").fontSize(9.5).fillColor("#FFFFFF")
+               .text(totLabel, totX + 12, sumY + 75, { width: 120, lineBreak: false });
+            doc.font("Helvetica-Bold").fontSize(14).fillColor(payStatus === "paid" ? "#14B8A6" : "#FF5B1F")
+               .text(`Rs. ${boxAmount.toLocaleString("en-IN")}`, totX + 130, sumY + 72, { width: 88, align: "right", lineBreak: false });
 
             /* ── 5. CLICKABLE PORTAL LINK & SIGNATORY (554..690 pt) ── */
             const sigY = 560;

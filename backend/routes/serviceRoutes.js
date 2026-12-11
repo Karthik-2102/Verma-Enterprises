@@ -4,6 +4,7 @@ const Service = require("../models/Service");
 
 const authMiddleware = require("../middleware/authMiddleware");
 const adminMiddleware = require("../middleware/adminMiddleware");
+const { emitBroadcastNotification } = require("../utils/notificationHub");
 
 /* Service List with Category and Search Filters */
 router.get("/", async (req, res) => {
@@ -67,6 +68,12 @@ router.post("/create", authMiddleware, adminMiddleware, async (req, res) => {
             serviceCharge: serviceCharge || 0,
             documents: documents || [],
             category: category || "Government Services"
+        });
+
+        emitBroadcastNotification({
+            type: "service",
+            title: `New Service Added: ${service.name}`,
+            message: `${service.category} · Apply online for Rs. ${Number(service.finalPrice || 0).toLocaleString("en-IN")}.`
         });
 
         res.json({ success: true, service });

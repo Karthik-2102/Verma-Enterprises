@@ -262,6 +262,7 @@ async function initAdmin() {
 
   setupPriceCalculator();
   setupSearchBindings();
+  setupPowerShortcuts();
 
   /* Show skeletons immediately, resolve local backend (:5000) vs Render */
   renderAdminSkeletons("orders", 4);
@@ -272,6 +273,20 @@ async function initAdmin() {
     const origin = await Core().detectBackendOrigin();
     if (origin) { BACKEND = origin; API = `${origin}/api`; }
   }
+
+  /* Verify token against server before revealing Admin workspace */
+  try {
+    const meRes = await fetch(`${API}/auth/me`, { headers: authHeaders() });
+    if (meRes.status === 401 || meRes.status === 403) {
+      logout(true);
+      return;
+    }
+    const meData = await meRes.json().catch(() => null);
+    if (meData?.user?.role && String(meData.user.role).toLowerCase() !== "admin") {
+      logout(true);
+      return;
+    }
+  } catch {}
 
   /* Trigger after-login unlock animation when arriving from login */
   try {
@@ -322,14 +337,84 @@ function calculateEditTotal() {
 /* DEBOUNCED SEARCH BINDINGS */
 let allServices = [];
 let allOrders   = [];
-let activeOrderStatus = "all";
+let activeOrderStatus = "pending";
 let serviceFilter = { search: "", category: "all", sort: "default" };
+const LOW_STOCK_THRESHOLD = 200;
+
+function isAnyAdminModalOpen() {
+  return ["adminProfileModal", "editServiceModal", "confirmDeleteModal", "editCardModal", "broadcastModal"].some(id => {
+    const m = document.getElementById(id);
+    return m && !m.classList.contains("hidden");
+  });
+}
+
+function setupPowerShortcuts() {
+  if (window.__veAdminShortcutsBound) return;
+  window.__veAdminShortcutsBound = true;
+  const tabMap = {
+    "1": "#dashboard",
+    "2": "#ordersSection",
+    "3": "#servicesSection",
+    "4": "#cardsSection",
+    "5": "#revenueSection"
+  };
+
+  document.addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || isAnyAdminModalOpen()) return;
+    const tag = (document.activeElement?.tagName || "").toUpperCase();
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement?.isContentEditable) return;
+
+    if (e.key === "/") {
+      e.preventDefault();
+      const box = document.getElementById("searchBox");
+      if (box) {
+        box.focus();
+        box.select();
+      }
+      return;
+    }
+
+    if (tabMap[e.key]) {
+      e.preventDefault();
+      navigateToAdminHash(tabMap[e.key]);
+    }
+  });
+}
+
+let orderTabTimer = null;
+let orderTabRaf = null;
 
 function setOrderStatusFilter(status, btnEl) {
-  activeOrderStatus = status || "all";
+  const nextStatus = status || "pending";
   document.querySelectorAll("#orderStatusTabs .ost-btn").forEach(b => b.classList.remove("active"));
   if (btnEl) btnEl.classList.add("active");
-  applyOrderFilter();
+
+  const grid = document.getElementById("orders");
+  if (!grid || nextStatus === activeOrderStatus) {
+    activeOrderStatus = nextStatus;
+    applyOrderFilter();
+    return;
+  }
+
+  activeOrderStatus = nextStatus;
+  clearTimeout(orderTabTimer);
+  cancelAnimationFrame(orderTabRaf);
+
+  grid.classList.remove("is-tab-entering", "is-tab-settled");
+  grid.classList.add("is-tab-leaving");
+
+  orderTabTimer = setTimeout(() => {
+    grid.classList.remove("is-tab-leaving");
+    grid.classList.add("is-tab-entering");
+    applyOrderFilter();
+    void grid.offsetWidth;
+    orderTabRaf = requestAnimationFrame(() => {
+      orderTabRaf = requestAnimationFrame(() => {
+        grid.classList.remove("is-tab-entering");
+        grid.classList.add("is-tab-settled");
+      });
+    });
+  }, 160);
 }
 
 function setupSearchBindings() {
@@ -540,6 +625,7 @@ document.addEventListener("keydown", e => {
     closeEditService();
     closeEditCardModal();
     closeAdminProfile();
+    closeBroadcastModal();
   }
 });
 
@@ -617,6 +703,84 @@ async function loadOrders(forceRefresh = false) {
   }
 }
 
+function getOrderPaymentMetrics(order) {
+  const isCardOrder = order?.orderType === "marriage-card" || (!order?.service && Boolean(order?.cardOrderDetails?.cardTitle));
+  const total = isCardOrder
+    ? Math.max(0, Number(order?.cardOrderDetails?.totalPrice) || 0)
+    : Math.max(0, Number(order?.service?.finalPrice ?? ((Number(order?.service?.applicationCharge || order?.service?.basePrice || 0)) + Number(order?.service?.serviceCharge || 0))) || 0);
+  const status = ["unpaid", "advance", "paid"].includes(order?.paymentStatus) ? order.paymentStatus : "unpaid";
+  let paid = Math.max(0, Number(order?.paidAmount) || 0);
+  if (status === "unpaid") paid = 0;
+  else if (status === "paid") paid = total > 0 ? total : paid;
+  else if (total > 0) paid = Math.min(paid, total);
+  const due = status === "paid" ? 0 : Math.max(0, total - paid);
+  return { total, status, paid, due };
+}
+
+function getTimeGreeting() {
+  const hour = new Date().getHours();
+  if (hour >= 4 && hour < 12) return "Good Morning";
+  if (hour >= 12 && hour < 17) return "Good Afternoon";
+  if (hour >= 17 && hour < 22) return "Good Evening";
+  return "Hello";
+}
+
+function buildWhatsAppOrderUrl(order) {
+  const isCardOrder = order?.orderType === "marriage-card" || (!order?.service && Boolean(order?.cardOrderDetails?.cardTitle));
+  const cardDet = order?.cardOrderDetails || {};
+  const title = isCardOrder
+    ? `${cardDet.cardTitle || "Marriage Card"} (${cardDet.quantity || 1} pcs)`
+    : (order?.service?.name || "Digital Seva Order");
+  const customer = order?.user?.name || "Customer";
+  const stage = order?.timelineStage || "Order Placed";
+  const greeting = getTimeGreeting();
+  const thankYouVisit = "Thank you for choosing Verma Enterprises! Please visit us again for any digital services or printing needs.";
+  const portalLine = "Portal: https://vermaenterprises.vercel.app/";
+
+  let msgLines;
+  if (order?.status === "rejected") {
+    const rejectReason = String(order.reason || "Submitted details need review.").trim();
+    msgLines = [
+      `${greeting} ${customer},`,
+      `We regret to inform you that your order for *${title}* has been *Rejected*.`,
+      `Reason: ${rejectReason}`,
+      "",
+      `Thank you for visiting Verma Enterprises. Please visit our centre (Dasarthapur Chowk, Mangalpur Road) or contact +91 95468 53220 for help.`,
+      portalLine
+    ];
+  } else if (order?.status === "completed" || stage === "Completed") {
+    msgLines = [
+      `${greeting} ${customer},`,
+      `Your order for *${title}* is now *Completed*! You can download your final documents from My Applications.`,
+      "",
+      thankYouVisit,
+      portalLine
+    ];
+  } else {
+    const stageCopy = {
+      "Order Placed": `We have received your order for *${title}* and queued it for review.`,
+      "Documents Verified": `Your documents for *${title}* have been verified and accepted for processing.`,
+      "Processing": `Your order for *${title}* is currently under active processing.`,
+      "Design Proof": `The Shaadi card design proof for *${title}* is ready for your review.`,
+      "Printing": `Your Shaadi cards for *${title}* are currently being printed with care.`,
+      "Ready for Delivery": `Great news! Your order for *${title}* is *Ready for Delivery / Pickup* at Verma Enterprises.`
+    };
+    msgLines = [
+      `${greeting} ${customer},`,
+      stageCopy[stage] || `Your order for *${title}* has moved to *${stage}*.`
+    ];
+  }
+
+  const rawId = String(order?.user?.identifier || "").trim();
+  const digits = rawId.includes("@") ? "" : rawId.replace(/\D/g, "");
+  let phone = "";
+  if (digits.length === 10) phone = `91${digits}`;
+  else if (digits.length >= 11 && digits.length <= 13) phone = digits;
+
+  const text = encodeURIComponent(msgLines.join("\n"));
+  return phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`;
+}
+
 function applyOrderFilter() {
   const search = (document.getElementById("searchBox")?.value || "").toLowerCase().trim();
   const searchMatched = search
@@ -624,32 +788,73 @@ function applyOrderFilter() {
         const name = o.service?.name || (o.cardOrderDetails?.cardTitle
           ? `${o.cardOrderDetails.cardTitle} (${o.cardOrderDetails.quantity || 1} pcs)`
           : "");
-        return `${o.user?.name || ""} ${o.user?.identifier || ""} ${name} ${o.status || ""}`
+        return `${o.user?.name || ""} ${o.user?.identifier || ""} ${name} ${o.status || ""} ${o.paymentStatus || ""}`
           .toLowerCase()
           .includes(search);
       })
     : allOrders;
 
   updateStats(searchMatched);
-  const statusFiltered = activeOrderStatus === "all"
-    ? searchMatched
-    : searchMatched.filter(o => o.status === activeOrderStatus);
-  renderOrders(statusFiltered);
+  let filtered;
+  if (activeOrderStatus === "archived") {
+    filtered = searchMatched.filter(o => Boolean(o.archived));
+  } else if (activeOrderStatus === "due") {
+    filtered = searchMatched.filter(o => {
+      if (o.archived || o.status === "rejected") return false;
+      const p = getOrderPaymentMetrics(o);
+      return p.status !== "paid" && p.due > 0;
+    });
+  } else if (activeOrderStatus === "all") {
+    filtered = searchMatched.filter(o => !o.archived);
+  } else {
+    filtered = searchMatched.filter(o => !o.archived && o.status === activeOrderStatus);
+  }
+  renderOrders(filtered);
   renderOverviewSummary();
 }
 
 function renderOverviewSummary() {
   const box = document.getElementById("overviewPendingList");
-  const pendingList = allOrders.filter(o => o.status === "pending");
+  const pendingList = allOrders.filter(o => !o.archived && o.status === "pending");
+  const lowStockCards = allAdminCards
+    .filter(c => Number(c.stock ?? 0) < LOW_STOCK_THRESHOLD)
+    .sort((a, b) => Number(a.stock || 0) - Number(b.stock || 0));
+
   const ovOrders = document.getElementById("ovOrdersMeta");
   const ovServices = document.getElementById("ovServicesMeta");
   const ovCards = document.getElementById("ovCardsMeta");
   const ovRev = document.getElementById("ovRevenueMeta");
 
-  if (ovOrders) ovOrders.textContent = `${pendingList.length} pending review · ${allOrders.length} total`;
+  if (ovOrders) ovOrders.textContent = `${pendingList.length} pending review · ${allOrders.filter(o => !o.archived).length} active`;
   if (ovServices) ovServices.textContent = `${allServices.length} active service(s)`;
-  if (ovCards) ovCards.textContent = `${allAdminCards.length} wedding card sample(s)`;
+  if (ovCards) {
+    ovCards.textContent = lowStockCards.length
+      ? `${allAdminCards.length} sample(s) · ${lowStockCards.length} low stock`
+      : `${allAdminCards.length} wedding card sample(s)`;
+  }
   if (ovRev) ovRev.textContent = `All-time gross ₹${Number(lastChartMetrics.total || 0).toLocaleString("en-IN")}`;
+
+  const lowBoxWrap = document.getElementById("overviewLowStockBox");
+  const lowList = document.getElementById("overviewLowStockList");
+  if (lowBoxWrap && lowList) {
+    if (lowStockCards.length) {
+      lowBoxWrap.classList.remove("hidden");
+      lowList.innerHTML = lowStockCards.slice(0, 6).map(card => {
+        const stk = Number(card.stock || 0);
+        return `
+          <div class="overview-pending-item overview-lowstock-item">
+            <div>
+              <strong>${escHtml(card.title)} (${escHtml(card.actualSize)})</strong>
+              <span>${stk === 0 ? "Out of stock — restock needed" : `Only ${stk} cards left (below ${LOW_STOCK_THRESHOLD})`}</span>
+            </div>
+            <button type="button" class="btn-secondary-sm" onclick="navigateToAdminHash('#cardsSection')">Restock</button>
+          </div>`;
+      }).join("");
+    } else {
+      lowBoxWrap.classList.add("hidden");
+      lowList.innerHTML = "";
+    }
+  }
 
   if (!box) return;
   if (!pendingList.length) {
@@ -674,8 +879,9 @@ function renderOverviewSummary() {
 }
 
 function updateStats(orders) {
-  const total     = orders.length;
-  const pending   = orders.filter(x => x.status === "pending").length;
+  const activeOrders = orders.filter(x => !x.archived);
+  const total     = activeOrders.length;
+  const pending   = activeOrders.filter(x => x.status === "pending").length;
   const completed = orders.filter(x => x.status === "completed").length;
   const rejected  = orders.filter(x => x.status === "rejected").length;
 
@@ -705,11 +911,166 @@ function updateStats(orders) {
   drawCharts(todayRevenue, weeklyRevenue, monthlyRevenue, totalRevenue);
 }
 
+function syncPaymentInputFromSelect(id, totalAmount) {
+  const sel = document.getElementById(`payStatus-${id}`);
+  const amt = document.getElementById(`payAmount-${id}`);
+  if (!sel || !amt) return;
+  if (sel.value === "unpaid") amt.value = "0";
+  else if (sel.value === "paid" && Number(totalAmount) > 0) amt.value = String(totalAmount);
+}
+
+async function saveOrderPayment(id) {
+  const paymentStatus = document.getElementById(`payStatus-${id}`)?.value || "unpaid";
+  const paidAmount = Math.max(0, Number(document.getElementById(`payAmount-${id}`)?.value) || 0);
+  return Core()?.runExclusive(`order:payment:${id}`, async () => {
+    try {
+      const res = await fetch(`${API}/orders/payment/${id}`, {
+        method: "PUT",
+        headers: jsonHeaders(),
+        body: JSON.stringify({ paymentStatus, paidAmount })
+      });
+      const data = await res.json();
+      if (data.success && data.order) {
+        const idx = allOrders.findIndex(o => o._id === id);
+        if (idx !== -1) allOrders[idx] = data.order;
+        Core()?.invalidateCache("/orders");
+        applyOrderFilter();
+        showToast("Payment details updated");
+      } else {
+        showToast(data.message || "Failed to update payment");
+      }
+    } catch {
+      showToast("Network error updating payment");
+    }
+  });
+}
+
+async function toggleArchiveOrder(id, archived) {
+  return Core()?.runExclusive(`order:archive:${id}`, async () => {
+    try {
+      const res = await fetch(`${API}/orders/archive/${id}`, {
+        method: "PUT",
+        headers: jsonHeaders(),
+        body: JSON.stringify({ archived: Boolean(archived) })
+      });
+      const data = await res.json();
+      if (data.success && data.order) {
+        const idx = allOrders.findIndex(o => o._id === id);
+        if (idx !== -1) allOrders[idx] = data.order;
+        Core()?.invalidateCache("/orders");
+        applyOrderFilter();
+        showToast(archived ? "Order moved to Archive" : "Order restored to queue");
+      } else {
+        showToast(data.message || "Archive update failed");
+      }
+    } catch {
+      showToast("Network error updating archive");
+    }
+  });
+}
+
+async function archiveCompletedOrders() {
+  const completedCount = allOrders.filter(o => o.status === "completed" && !o.archived).length;
+  if (!completedCount) return showToast("No active completed orders to archive");
+  return Core()?.runExclusive("order:archiveCompleted", async () => {
+    try {
+      const res = await fetch(`${API}/orders/archive-completed`, {
+        method: "PUT",
+        headers: jsonHeaders(),
+        body: JSON.stringify({ olderThanDays: 0 })
+      });
+      const data = await res.json();
+      if (data.success) {
+        Core()?.invalidateCache("/orders");
+        await loadOrders(true);
+        showToast(`Archived ${data.modifiedCount ?? completedCount} completed order(s)`);
+      } else {
+        showToast(data.message || "Bulk archive failed");
+      }
+    } catch {
+      showToast("Network error archiving completed orders");
+    }
+  });
+}
+
+async function sendOrderReminder(orderId) {
+  return Core()?.runExclusive(`order:remind:${orderId}`, async () => {
+    try {
+      const res = await fetch(`${API}/notifications/remind/${orderId}`, {
+        method: "POST",
+        headers: jsonHeaders(),
+        body: JSON.stringify({})
+      });
+      const data = await res.json();
+      if (data?.success) {
+        showToast(data.telegramSent ? "Bell + Telegram reminder sent!" : "In-app Bell reminder sent!");
+      } else {
+        showToast(data?.message || "Failed to send reminder");
+      }
+    } catch {
+      showToast("Network error sending reminder");
+    }
+  });
+}
+
+async function openBroadcastModal() {
+  document.getElementById("broadcastModal")?.classList.remove("hidden");
+  const statusEl = document.getElementById("adminTgStatusPill");
+  if (statusEl) statusEl.textContent = "Checking Telegram Bot status...";
+  try {
+    const res = await fetch(`${API}/notifications/telegram/admin-status`, { headers: authHeaders() });
+    const data = await res.json();
+    if (statusEl && data?.success) {
+      statusEl.textContent = data.configured
+        ? `Telegram Bot @${data.botUsername || "configured"} active · ${data.linkedCustomers || 0} customer(s) linked`
+        : "Bell alerts active · Add TELEGRAM_BOT_TOKEN in .env to enable Telegram Bot delivery";
+    }
+  } catch {
+    if (statusEl) statusEl.textContent = "In-app real-time Bell broadcast ready";
+  }
+}
+
+function closeBroadcastModal() {
+  document.getElementById("broadcastModal")?.classList.add("hidden");
+}
+
+async function sendAdminBroadcast() {
+  const title = document.getElementById("broadcastTitle")?.value.trim() || "";
+  const message = document.getElementById("broadcastMessage")?.value.trim() || "";
+  const type = document.getElementById("broadcastType")?.value || "reminder";
+  if (!title || !message) return showToast("Enter both alert title and message");
+
+  return Core()?.runExclusive("admin:broadcast", async () => {
+    const btn = document.getElementById("sendBroadcastBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Sending..."; }
+    try {
+      const res = await fetch(`${API}/notifications/broadcast`, {
+        method: "POST",
+        headers: jsonHeaders(),
+        body: JSON.stringify({ title, message, type })
+      });
+      const data = await res.json();
+      if (data?.success) {
+        showToast("Broadcast sent to all customers!");
+        document.getElementById("broadcastTitle").value = "";
+        document.getElementById("broadcastMessage").value = "";
+        closeBroadcastModal();
+      } else {
+        showToast(data?.message || "Failed to send broadcast");
+      }
+    } catch {
+      showToast("Network error sending broadcast");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Send Notification"; }
+    }
+  });
+}
+
 function renderOrders(orders) {
   const box = document.getElementById("orders");
   if (!box) return;
   if (!orders.length) {
-    box.innerHTML = `<p style="padding:20px;color:var(--ink-muted);">No orders found matching your search.</p>`;
+    box.innerHTML = `<p style="padding:20px;color:var(--ink-muted);">No orders found matching your current tab or search.</p>`;
     return;
   }
 
@@ -725,6 +1086,21 @@ function renderOrders(orders) {
       `<option value="${stage}" ${stage === currentStage ? "selected" : ""}>${stage}</option>`
     ).join("");
 
+    const pay = getOrderPaymentMetrics(order);
+    const isRejected = order.status === "rejected";
+    const payLabel = pay.status === "paid"
+      ? `Paid ₹${pay.total.toLocaleString("en-IN")}`
+      : pay.status === "advance"
+        ? `Adv ₹${pay.paid.toLocaleString("en-IN")} · Due ₹${pay.due.toLocaleString("en-IN")}`
+        : (pay.total > 0 ? `Due ₹${pay.due.toLocaleString("en-IN")}` : "Unpaid");
+    const waHref = buildWhatsAppOrderUrl(order);
+
+    const metaAmountHtml = isRejected
+      ? (isCardOrder ? `<p style="font-size:12px;color:var(--ink-secondary);margin:6px 0 2px;">Size: <strong>${escHtml(cardDet.actualSize || "Standard")}</strong></p>` : "")
+      : (isCardOrder
+          ? `<p style="font-size:12px;color:var(--ink-secondary);margin:6px 0 2px;">Size: <strong>${escHtml(cardDet.actualSize || "Standard")}</strong> · Total: <strong>₹${pay.total.toLocaleString("en-IN")}</strong></p>`
+          : (pay.total > 0 ? `<p style="font-size:12px;color:var(--ink-secondary);margin:4px 0 2px;">Order Total: <strong>₹${pay.total.toLocaleString("en-IN")}</strong></p>` : ""));
+
     return `
       <div class="admin-order-card">
         <div style="display:flex;align-items:center;gap:10px;">
@@ -734,20 +1110,53 @@ function renderOrders(orders) {
             <p>${escHtml(order.user?.name || "User")} (${escHtml(order.user?.identifier || "")})</p>
           </div>
         </div>
-        ${isCardOrder ? `<p style="font-size:12px;color:var(--ink-secondary);margin:6px 0 2px;">Size: <strong>${escHtml(cardDet.actualSize || "Standard")}</strong> · Total: <strong>₹${Number(cardDet.totalPrice || 0).toLocaleString("en-IN")}</strong></p>` : ""}
+        ${metaAmountHtml}
         ${isCardOrder && cardDet.printNotes ? `<p style="font-size:12px;color:var(--ink-muted);margin-bottom:4px;">Print Notes: ${escHtml(cardDet.printNotes)}</p>` : ""}
         <small>${new Date(order.createdAt).toLocaleString()}</small>
 
         <div class="order-status-row">
           <span class="status-badge status-${order.status}">${escHtml(order.status)}</span>
-          <span class="timeline-stage-pill">${escHtml(currentStage)}</span>
+          ${!isRejected ? `<span class="timeline-stage-pill">${escHtml(currentStage)}</span>` : ""}
+          ${!isRejected ? `<span class="pay-badge ${pay.status}">${escHtml(payLabel)}</span>` : ""}
+          ${order.archived ? `<span class="archived-badge">Archived</span>` : ""}
         </div>
 
         ${order.reason ? `<p class="order-reject-reason">Reason: ${escHtml(order.reason)}</p>` : ""}
 
-        <div class="timeline-control-wrap">
-          <select class="timeline-select" id="timeline-${order._id}">${timelineOptions}</select>
-          <button type="button" class="timeline-update-btn" onclick="updateTimeline('${order._id}')">Update Stage</button>
+        ${!isRejected ? `
+          <div class="timeline-control-wrap">
+            <select class="timeline-select" id="timeline-${order._id}">${timelineOptions}</select>
+            <button type="button" class="timeline-update-btn" onclick="updateTimeline('${order._id}')">Update Stage</button>
+          </div>
+
+          <div class="payment-control-wrap">
+            <select id="payStatus-${order._id}" onchange="syncPaymentInputFromSelect('${order._id}', ${pay.total})">
+              <option value="unpaid" ${pay.status === "unpaid" ? "selected" : ""}>Unpaid</option>
+              <option value="advance" ${pay.status === "advance" ? "selected" : ""}>Advance Paid</option>
+              <option value="paid" ${pay.status === "paid" ? "selected" : ""}>Paid Full</option>
+            </select>
+            <input type="number" class="payment-amount-input" id="payAmount-${order._id}" min="0" value="${pay.paid}" placeholder="₹ Paid" aria-label="Paid Amount">
+            <button type="button" class="payment-save-btn" onclick="saveOrderPayment('${order._id}')">Save Pay</button>
+          </div>` : ""}
+
+        <div class="order-comms-row">
+          <a class="wa-notify-btn" href="${waHref}" target="_blank" rel="noopener noreferrer" title="Open pre-filled WhatsApp update">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+            </svg>
+            <span>Notify WhatsApp</span>
+          </a>
+          <button type="button" class="bell-remind-btn" onclick="sendOrderReminder('${order._id}')" title="Send instant Bell + Telegram notification">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            </svg>
+            <span>Bell / TG Alert</span>
+          </button>
+          ${order.status !== "pending" ? `
+            <button type="button" class="archive-order-btn" onclick="toggleArchiveOrder('${order._id}', ${!order.archived})">
+              ${order.archived ? "Restore" : "Archive"}
+            </button>` : ""}
         </div>
 
         <div class="admin-order-right">
@@ -1182,10 +1591,15 @@ function renderAdminCards() {
     return;
   }
 
-  grid.innerHTML = allAdminCards.map(card => `
-    <div class="admin-card-item">
+  grid.innerHTML = allAdminCards.map(card => {
+    const stk = Number(card.stock ?? 0);
+    const isLow = stk < LOW_STOCK_THRESHOLD;
+    const stockBadge = stk === 0 ? "Out of Stock" : (isLow ? `Low Stock · ${stk}` : "");
+    return `
+    <div class="admin-card-item ${isLow ? "is-low-stock" : ""}">
       <div class="admin-card-thumb">
         <img src="${resolveFileURL(card.imageUrl)}" alt="${escHtml(card.title)}">
+        ${stockBadge ? `<span class="low-stock-pill">${stockBadge}</span>` : ""}
         <span class="admin-card-size-tag">${escHtml(card.actualSize)}</span>
       </div>
       <div class="admin-card-body">
@@ -1198,7 +1612,7 @@ function renderAdminCards() {
           </div>
           <div>
             <label for="cardStock-${card._id}">Stock</label>
-            <input id="cardStock-${card._id}" type="number" min="0" value="${Number(card.stock || 0)}">
+            <input id="cardStock-${card._id}" type="number" min="0" value="${stk}">
           </div>
           <button type="button" class="admin-card-save-btn" onclick="quickSaveAdminCard('${card._id}')">Save</button>
         </div>
@@ -1207,8 +1621,8 @@ function renderAdminCards() {
           <button type="button" class="danger-btn" onclick="deleteAdminCard('${card._id}')">Delete</button>
         </div>
       </div>
-    </div>
-  `).join("");
+    </div>`;
+  }).join("");
 }
 
 async function addAdminCard() {

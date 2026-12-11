@@ -19,16 +19,39 @@ const {
     createSingleUseOtp,
     consumeSingleUseOtp
 } = require("../utils/securityHelpers");
+const {
+    isValidRegistrationName,
+    isValidContactIdentifier,
+    hasBotHoneypot
+} = require("../middleware/securityGuard");
 
 /* REGISTER (Customer accounts only) */
 router.post("/register", async (req, res) => {
     try {
+        if (hasBotHoneypot(req.body)) {
+            return res.status(403).json({ success: false, message: "Blocked automated registration" });
+        }
+
         let { name, identifier, password } = req.body;
         identifier = normalizeIdentifier(identifier);
         name = String(name || "").trim();
 
         if (!name || !identifier || !password) {
             return res.status(400).json({ success: false, message: "All fields required" });
+        }
+
+        if (!isValidRegistrationName(name)) {
+            return res.status(400).json({
+                success: false,
+                message: "Enter a valid full name (letters and spaces only)"
+            });
+        }
+
+        if (!isValidContactIdentifier(identifier)) {
+            return res.status(400).json({
+                success: false,
+                message: "Enter a valid 10-digit mobile number or email address"
+            });
         }
 
         if (!isStrongPassword(password)) {

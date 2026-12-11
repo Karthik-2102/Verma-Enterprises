@@ -102,7 +102,7 @@ async function initApp() {
     }
     enterSite();
   } else {
-    showPublicSite();
+    showPublicSite(false, true);
     loadServices();
   }
 }
@@ -201,9 +201,42 @@ function showSkeleton(containerId, count = 6, variant = "service") {
 }
 
 /* LAYOUT VISIBILITY & NAVIGATION */
-function showPublicSite(fromPopState = false) {
-  el("mainPage")?.classList.add("hidden");
-  el("publicSite")?.classList.remove("hidden");
+let portalTransitionTimer = null;
+let portalEnterRaf = null;
+
+function switchPortalView(showId, hideId, immediate = false) {
+  const showEl = el(showId);
+  const hideEl = el(hideId);
+  if (!showEl) return;
+
+  clearTimeout(portalTransitionTimer);
+  cancelAnimationFrame(portalEnterRaf);
+
+  const finalizeEnter = () => {
+    hideEl?.classList.add("hidden");
+    hideEl?.classList.remove("is-leaving", "is-entering");
+    showEl.classList.add("is-entering");
+    showEl.classList.remove("hidden", "is-leaving");
+    void showEl.offsetWidth;
+    portalEnterRaf = requestAnimationFrame(() => {
+      portalEnterRaf = requestAnimationFrame(() => {
+        showEl.classList.remove("is-entering");
+      });
+    });
+  };
+
+  if (immediate || !hideEl || hideEl.classList.contains("hidden")) {
+    finalizeEnter();
+    return;
+  }
+
+  hideEl.classList.remove("is-entering");
+  hideEl.classList.add("is-leaving");
+  portalTransitionTimer = setTimeout(finalizeEnter, 175);
+}
+
+function showPublicSite(fromPopState = false, immediate = false) {
+  switchPortalView("publicSite", "mainPage", immediate);
   if (!_heroStatsFetched) {
     _heroStatsFetched = true;
     fetchHeroStats();
@@ -217,9 +250,8 @@ function showPublicSite(fromPopState = false) {
   }
 }
 
-function showDashboard() {
-  el("publicSite")?.classList.add("hidden");
-  el("mainPage")?.classList.remove("hidden");
+function showDashboard(immediate = false) {
+  switchPortalView("mainPage", "publicSite", immediate);
   el("ordersSection")?.classList.remove("hidden");
 }
 
@@ -228,9 +260,9 @@ function backToPublic() {
   closeAllMenus();
 }
 
-function switchToDashboard(fromPopState = false) {
+function switchToDashboard(fromPopState = false, immediate = false) {
   if (!getToken()) { openLoginModal(); return; }
-  showDashboard();
+  showDashboard(immediate);
   sessionStorage.setItem("ve_user_view", "dashboard");
   if (!fromPopState && history.state?.view !== "dashboard") {
     history.pushState({ veAuthed: true, view: "dashboard" }, "", window.location.pathname + window.location.search);
@@ -258,7 +290,7 @@ function smoothNav(sectionId, fromPopState = false) {
       window.scrollTo({ top: 0, behavior: "smooth" });
     } else {
       showPublicSite(fromPopState);
-      setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 60);
+      setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 230);
     }
     return;
   }
@@ -268,7 +300,7 @@ function smoothNav(sectionId, fromPopState = false) {
     section.scrollIntoView({ behavior: "smooth", block: "start" });
   } else {
     showPublicSite(fromPopState);
-    setTimeout(() => section.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+    setTimeout(() => section.scrollIntoView({ behavior: "smooth", block: "start" }), 230);
   }
 }
 
@@ -289,7 +321,7 @@ function handleUserPopState(event) {
     } else {
       showPublicSite(true);
       if (st.section && st.section !== "heroSection") {
-        setTimeout(() => el(st.section)?.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
+        setTimeout(() => el(st.section)?.scrollIntoView({ behavior: "smooth", block: "start" }), 230);
       } else {
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
@@ -365,10 +397,13 @@ function resetNavbarAuthState() {
 function silentLogout() {
   stopLiveTracking();
   stopInactivityTimer();
+  stopCustomerNotifications();
   sessionStorage.removeItem("token");
   sessionStorage.removeItem("ve_user_view");
   el("heroSection")?.classList.remove("hidden");
   el("memberSessionStrip")?.classList.add("hidden");
+  el("navNotifWrap")?.classList.add("hidden");
+  el("notifPanel")?.classList.add("hidden");
   resetNavbarAuthState();
 }
 
@@ -453,11 +488,23 @@ function handleOutsideClick(e) {
   if (dashM && !dashM.classList.contains("hidden") && !dashAv?.contains(e.target) && !dashM.contains(e.target)) {
     dashM.classList.add("hidden");
   }
+  const nPanel = el("notifPanel");
+  const navBell = el("navBellBtn");
+  const dashBell = el("dashBellBtn");
+  if (
+    nPanel && !nPanel.classList.contains("hidden") &&
+    !nPanel.contains(e.target) &&
+    !navBell?.contains(e.target) &&
+    !dashBell?.contains(e.target)
+  ) {
+    nPanel.classList.add("hidden");
+  }
 }
 
 function closeAllMenus() {
   el("profileMenu")?.classList.add("hidden");
   el("dashProfileMenu")?.classList.add("hidden");
+  el("notifPanel")?.classList.add("hidden");
 }
 
 function togglePass(inputId, iconEl) {
@@ -472,6 +519,7 @@ async function register() {
     const name = el("name")?.value.trim() || "";
     const identifier = el("signupIdentifier")?.value.trim() || "";
     const password = el("signupPassword")?.value || "";
+    const website = el("signupWebsite")?.value || "";
     const btn = document.querySelector("#authRegisterPanel .auth-btn");
 
     if (!name || !identifier || !password) return toast("Please fill all fields", "warn");
@@ -484,7 +532,7 @@ async function register() {
     try {
       const res = await fetch(`${API}/auth/register`, {
         method: "POST", headers: jsonHeaders(),
-        body: JSON.stringify({ name, identifier, password })
+        body: JSON.stringify({ name, identifier, password, website })
       });
       const data = await res.json();
       if (data.success) {
@@ -698,12 +746,13 @@ function enterSite(isFreshLogin = false) {
   updateNavbarAuthState(user);
   resetInactivityTimer();
   if (savedView === "dashboard") {
-    switchToDashboard(true);
+    switchToDashboard(true, true);
   } else {
-    showPublicSite(true);
+    showPublicSite(true, true);
   }
   loadServices();
   loadProfile();
+  startCustomerNotifications();
 
   if (isFreshLogin) {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -721,6 +770,7 @@ function enterSite(isFreshLogin = false) {
 
 function updateNavbarAuthState(user) {
   el("navAuthBtn")?.classList.add("hidden");
+  el("navNotifWrap")?.classList.remove("hidden");
   el("heroGetStartedBtn")?.classList.add("hidden");
   el("heroMyAppsBtn")?.classList.remove("hidden");
 
@@ -737,7 +787,7 @@ function updateNavbarAuthState(user) {
     btn.type = "button";
     btn.className = "nav-myapps-btn";
     btn.textContent = "My Applications";
-    btn.onclick = switchToDashboard;
+    btn.onclick = () => switchToDashboard(false);
     const navRight = navAv?.parentElement;
     if (navRight) navRight.insertBefore(btn, navAv);
   }
@@ -832,9 +882,22 @@ async function updateProfile() {
   return Core() ? Core().runExclusive("auth:changePwd", run) : run();
 }
 
-/* SERVICES CATALOG (SKELETON + DEDUP + DEBOUNCE) */
+/* SERVICES CATALOG (INSTANT SWR CACHE + SKELETON + DEDUP + DEBOUNCE) */
 async function loadServices() {
-  if (!allUserServices.length) showSkeleton("services", 6, "service");
+  if (!allUserServices.length) {
+    try {
+      const cachedRaw = sessionStorage.getItem("ve_swr_services");
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (Array.isArray(cached?.data) && cached.data.length) {
+          allUserServices = cached.data;
+          buildCategoryTabs();
+          renderUserServices();
+        }
+      }
+    } catch {}
+    if (!allUserServices.length) showSkeleton("services", 6, "service");
+  }
 
   try {
     const list = Core()
@@ -842,12 +905,15 @@ async function loadServices() {
       : await fetch(`${API}/services`).then(r => r.json());
 
     allUserServices = Array.isArray(list) ? list : [];
+    try { sessionStorage.setItem("ve_swr_services", JSON.stringify({ ts: Date.now(), data: allUserServices })); } catch {}
     buildCategoryTabs();
     renderUserServices();
   } catch (err) {
     console.error("loadServices error:", err);
-    const grid = el("services");
-    if (grid) grid.innerHTML = `<p style="color:#64748B;padding:20px;">Unable to load services right now. Please try again shortly.</p>`;
+    if (!allUserServices.length) {
+      const grid = el("services");
+      if (grid) grid.innerHTML = `<p style="color:#64748B;padding:20px;">Unable to load services right now. Please try again shortly.</p>`;
+    }
   }
 }
 
@@ -1177,18 +1243,61 @@ function renderFileList() {
   }).join("");
 }
 
+async function compressImageForFastUpload(file) {
+  const isRaster = /^image\/(jpeg|jpg|png|webp)$/i.test(file?.type || "");
+  if (!isRaster || (file?.size || 0) < 350 * 1024) return file;
+
+  try {
+    const imgUrl = URL.createObjectURL(file);
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = imgUrl;
+    }).finally(() => URL.revokeObjectURL(imgUrl));
+
+    const maxSide = 1800;
+    const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+    const w = Math.max(1, Math.round((img.width || 1) * scale));
+    const h = Math.max(1, Math.round((img.height || 1) * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(img, 0, 0, w, h);
+
+    const outType = file.type === "image/png" ? "image/webp" : "image/jpeg";
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, outType, 0.84));
+    if (!blob || blob.size >= file.size) return file;
+
+    const ext = outType === "image/webp" ? "webp" : "jpg";
+    const baseName = String(file.name || "doc").replace(/\.[^/.]+$/, "");
+    return new File([blob], `${baseName}.${ext}`, { type: outType, lastModified: Date.now() });
+  } catch {
+    return file;
+  }
+}
+
+async function prepareFastUploadFiles(files) {
+  if (!Array.isArray(files) || !files.length) return [];
+  return Promise.all(files.map(compressImageForFastUpload));
+}
+
 async function submitService() {
   const run = async () => {
     if (!currentServiceId) return toast("Please select a service", "warn");
     if (!selectedFiles.length) return toast("Please attach at least one document", "warn");
 
     const btn = el("submitBtn");
-    setBtnLoading(btn, true);
+    setBtnLoading(btn, true, selectedFiles.some(f => f.size > 350 * 1024) ? "Optimizing & Submitting..." : "Submitting...");
 
     try {
+      const optimizedFiles = await prepareFastUploadFiles(selectedFiles);
       const fd = new FormData();
       fd.append("serviceId", currentServiceId);
-      selectedFiles.forEach(f => fd.append("documents", f));
+      optimizedFiles.forEach(f => fd.append("documents", f));
 
       const res = await fetch(`${API}/orders/create`, {
         method: "POST", headers: { Authorization: getToken() }, body: fd
@@ -1244,8 +1353,10 @@ async function silentRefreshOrders() {
       if (!existingCard) { loadUserOrders(); return; }
       const prevStatus = existingCard.dataset.orderStatus;
       const prevStage = existingCard.dataset.orderStage || "";
+      const prevPay = existingCard.dataset.orderPay || "";
       const curStage = order.timelineStage || "Order Placed";
-      if (prevStatus !== order.status || prevStage !== curStage) {
+      const curPay = `${order.paymentStatus || "unpaid"}:${Number(order.paidAmount) || 0}`;
+      if (prevStatus !== order.status || prevStage !== curStage || prevPay !== curPay) {
         existingCard.outerHTML = buildOrderCardHTML(order);
       }
     });
@@ -1298,11 +1409,24 @@ function buildOrderCardHTML(order) {
     ? `${cardDet.cardTitle || "Marriage Card"} (${cardDet.quantity || 1} pcs)`
     : (order.service?.name || "Service");
 
+  const orderTotal = isCardOrder
+    ? Math.max(0, Number(cardDet.totalPrice) || 0)
+    : Math.max(0, Number(order.service?.finalPrice ?? ((Number(order.service?.applicationCharge || order.service?.basePrice || 0)) + Number(order.service?.serviceCharge || 0))) || 0);
+  const payStatus = ["unpaid", "advance", "paid"].includes(order.paymentStatus) ? order.paymentStatus : "unpaid";
+  const paidAmt = payStatus === "paid" ? orderTotal : (payStatus === "unpaid" ? 0 : Math.min(orderTotal || Infinity, Math.max(0, Number(order.paidAmount) || 0)));
+  const dueAmt = payStatus === "paid" ? 0 : Math.max(0, orderTotal - paidAmt);
+  const payBadgeText = payStatus === "paid"
+    ? (orderTotal > 0 ? `Paid ₹${orderTotal.toLocaleString("en-IN")}` : "Paid")
+    : payStatus === "advance"
+      ? `Advance ₹${paidAmt.toLocaleString("en-IN")} · Due ₹${dueAmt.toLocaleString("en-IN")}`
+      : (orderTotal > 0 ? `Due ₹${orderTotal.toLocaleString("en-IN")}` : "Unpaid");
+
   return `
     <div class="order-card-small"
          data-order-id="${order._id}"
          data-order-status="${order.status}"
-         data-order-stage="${escHtml(stage)}">
+         data-order-stage="${escHtml(stage)}"
+         data-order-pay="${payStatus}:${paidAmt}">
       <div style="display:flex;align-items:center;gap:10px;">
         ${isCardOrder && cardDet.imageUrl ? `<img class="sc-order-thumb" src="${resolveMediaURL(cardDet.imageUrl, 240)}" alt="Card">` : ""}
         <div>
@@ -1310,9 +1434,12 @@ function buildOrderCardHTML(order) {
           <small class="order-card-date">${new Date(order.createdAt).toLocaleString()}</small>
         </div>
       </div>
-      ${isCardOrder ? `<p class="sc-order-meta-line">Size: <strong>${escHtml(cardDet.actualSize || "Standard")}</strong> · Total: <strong>₹${Number(cardDet.totalPrice || 0).toLocaleString("en-IN")}</strong></p>` : ""}
+      ${isCardOrder ? `<p class="sc-order-meta-line">Size: <strong>${escHtml(cardDet.actualSize || "Standard")}</strong>${order.status !== "rejected" ? ` · Total: <strong>₹${orderTotal.toLocaleString("en-IN")}</strong>` : ""}</p>` : ""}
       ${isCardOrder && cardDet.printNotes ? `<p class="sc-order-meta-line">Print Notes: ${escHtml(cardDet.printNotes)}</p>` : ""}
-      <div class="status-badge" style="background:${badgeColor};">${statusText}</div>
+      <div>
+        <span class="status-badge" style="background:${badgeColor};">${statusText}</span>
+        ${order.status !== "rejected" ? `<span class="user-pay-pill ${payStatus}">${escHtml(payBadgeText)}</span>` : ""}
+      </div>
       ${order.reason ? `<p class="order-reject-reason">Reason: ${escHtml(order.reason)}</p>` : ""}
       ${buildTimelineHTML(order)}
       <div class="order-right">
@@ -1473,6 +1600,9 @@ async function buildClientInvoicePdf(order) {
   const total = isCardOrder
     ? Number(cardDetails.totalPrice ?? appCharge)
     : Number(service.finalPrice ?? (appCharge + servCharge));
+  const payStatus = ["unpaid", "advance", "paid"].includes(order.paymentStatus) ? order.paymentStatus : "unpaid";
+  const paidAmt = payStatus === "paid" ? total : (payStatus === "unpaid" ? 0 : Math.min(total, Math.max(0, Number(order.paidAmount) || 0)));
+  const dueAmt = payStatus === "paid" ? 0 : Math.max(0, total - paidAmt);
 
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const W = doc.internal.pageSize.getWidth();   // 595.28
@@ -1528,10 +1658,22 @@ async function buildClientInvoicePdf(order) {
   doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(203, 213, 225);
   doc.text(`Date: ${invoiceDate.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}`, W - M, 76, { align: "right" });
 
-  doc.setFillColor(6, 95, 70);
-  doc.roundedRect(W - M - 94, 84, 94, 18, 9, 9, "F");
-  doc.setFont("helvetica", "bold").setFontSize(8).setTextColor(167, 243, 208);
-  doc.text("PAID · COMPLETED", W - M - 47, 96, { align: "center" });
+  if (payStatus === "paid") {
+    doc.setFillColor(6, 95, 70);
+    doc.roundedRect(W - M - 102, 84, 102, 18, 9, 9, "F");
+    doc.setFont("helvetica", "bold").setFontSize(7.8).setTextColor(167, 243, 208);
+    doc.text("PAID · COMPLETED", W - M - 51, 96, { align: "center" });
+  } else if (payStatus === "advance") {
+    doc.setFillColor(76, 29, 149);
+    doc.roundedRect(W - M - 102, 84, 102, 18, 9, 9, "F");
+    doc.setFont("helvetica", "bold").setFontSize(7.8).setTextColor(221, 214, 254);
+    doc.text("ADVANCE PAID", W - M - 51, 96, { align: "center" });
+  } else {
+    doc.setFillColor(154, 52, 18);
+    doc.roundedRect(W - M - 102, 84, 102, 18, 9, 9, "F");
+    doc.setFont("helvetica", "bold").setFontSize(7.8).setTextColor(254, 215, 170);
+    doc.text("UNPAID · DUE", W - M - 51, 96, { align: "center" });
+  }
 
   /* ── 2. TWO INFO CARDS ── */
   const cardY = 136;
@@ -1617,18 +1759,29 @@ async function buildClientInvoicePdf(order) {
   doc.setFont("helvetica", "bold").setFontSize(8.3).setTextColor(15, 118, 110).setDrawColor(15, 118, 110);
   drawLinkText(`WhatsApp Help: ${SHOP.phone}`, M + 12, sumY + 78, SHOP.waHref, true);
 
-  const totX = W - M - 226;
-  doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(71, 85, 105);
-  doc.text("Application Charge", totX, sumY + 12);
-  doc.text(`Rs. ${appCharge.toLocaleString("en-IN")}`, totX + 226, sumY + 12, { align: "right" });
-  doc.text("Service Charge", totX, sumY + 30);
-  doc.text(`Rs. ${servCharge.toLocaleString("en-IN")}`, totX + 226, sumY + 30, { align: "right" });
+  const totX = W - M - 230;
+  doc.setFont("helvetica", "normal").setFontSize(8.6).setTextColor(71, 85, 105);
+  doc.text("Application Charge", totX, sumY + 6);
+  doc.text(`Rs. ${appCharge.toLocaleString("en-IN")}`, totX + 230, sumY + 6, { align: "right" });
+  doc.text("Service Charge", totX, sumY + 21);
+  doc.text(`Rs. ${servCharge.toLocaleString("en-IN")}`, totX + 230, sumY + 21, { align: "right" });
+  doc.text("Amount Paid", totX, sumY + 36);
+  doc.setFont("helvetica", "bold").setTextColor(paidAmt > 0 ? 4 : 100, paidAmt > 0 ? 120 : 116, paidAmt > 0 ? 87 : 139);
+  doc.text(`Rs. ${paidAmt.toLocaleString("en-IN")}`, totX + 230, sumY + 36, { align: "right" });
+  doc.setFont("helvetica", "normal").setTextColor(71, 85, 105);
+  doc.text("Balance Due", totX, sumY + 51);
+  doc.setFont("helvetica", "bold").setTextColor(dueAmt > 0 ? 180 : 4, dueAmt > 0 ? 83 : 120, dueAmt > 0 ? 9 : 87);
+  doc.text(`Rs. ${dueAmt.toLocaleString("en-IN")}`, totX + 230, sumY + 51, { align: "right" });
 
-  doc.setFillColor(9, 14, 26).roundedRect(totX, sumY + 44, 226, 44, 8, 8, "F");
-  doc.setFont("helvetica", "bold").setFontSize(10.5).setTextColor(255, 255, 255);
-  doc.text("TOTAL AMOUNT PAID", totX + 14, sumY + 70);
-  doc.setFont("helvetica", "bold").setFontSize(15).setTextColor(20, 184, 166);
-  doc.text(`Rs. ${total.toLocaleString("en-IN")}`, totX + 212, sumY + 70, { align: "right" });
+  doc.setFillColor(10, 9, 16).roundedRect(totX, sumY + 60, 230, 40, 8, 8, "F");
+  const totBoxLabel = payStatus === "paid" ? "TOTAL PAID" : (payStatus === "advance" ? "BALANCE DUE" : "UNPAID · DUE");
+  const totBoxVal = payStatus === "paid" ? total : dueAmt;
+  doc.setFont("helvetica", "bold").setFontSize(9.5).setTextColor(255, 255, 255);
+  doc.text(totBoxLabel, totX + 12, sumY + 84);
+  doc.setFont("helvetica", "bold").setFontSize(14);
+  if (payStatus === "paid") doc.setTextColor(20, 184, 166);
+  else doc.setTextColor(255, 91, 31);
+  doc.text(`Rs. ${totBoxVal.toLocaleString("en-IN")}`, totX + 218, sumY + 84, { align: "right" });
 
   /* ── 5. PORTAL LINK & SIGNATORY ── */
   const sigY = 560;
@@ -1671,7 +1824,22 @@ async function buildClientInvoicePdf(order) {
 async function downloadInvoice(orderId) {
   const run = async () => {
     try {
-      const cachedOrder = (window._userOrdersCache || []).find(o => String(o._id) === String(orderId));
+      Core()?.invalidateCache("/orders/");
+      let latestOrder = null;
+      try {
+        const latestRes = await fetch(`${API}/orders/my-orders`, { headers: authHeaders() });
+        const latestData = await latestRes.json().catch(() => null);
+        if (Array.isArray(latestData?.orders)) {
+          window._userOrdersCache = latestData.orders;
+          latestOrder = latestData.orders.find(o => String(o._id) === String(orderId)) || null;
+        }
+      } catch {}
+
+      const cachedOrder = latestOrder || (window._userOrdersCache || []).find(o => String(o._id) === String(orderId));
+      if (cachedOrder && cachedOrder.status === "rejected") {
+        toast("Invoice is not available for rejected orders", "warn");
+        return;
+      }
       if (cachedOrder && window.jspdf?.jsPDF) {
         toast("Generating 1-page invoice...", "info");
         const built = await buildClientInvoicePdf(cachedOrder);
@@ -2005,6 +2173,19 @@ async function loadMarriageCards(force = false) {
   const track = el("shaadiCardsTrack");
   if (!track) return;
   if (force) Core()?.invalidateCache("/cards");
+  else if (!allMarriageCards.length) {
+    try {
+      const cachedRaw = sessionStorage.getItem("ve_swr_cards");
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (Array.isArray(cached?.data) && cached.data.length) {
+          allMarriageCards = cached.data;
+          filteredMarriageCards = [...allMarriageCards];
+          renderShaadiCardsSlider();
+        }
+      }
+    } catch {}
+  }
 
   try {
     const data = Core()
@@ -2012,11 +2193,14 @@ async function loadMarriageCards(force = false) {
       : await fetch(`${API}/cards`).then(r => r.json());
 
     allMarriageCards = Array.isArray(data?.cards) ? data.cards : [];
+    try { sessionStorage.setItem("ve_swr_cards", JSON.stringify({ ts: Date.now(), data: allMarriageCards })); } catch {}
     filteredMarriageCards = [...allMarriageCards];
     renderShaadiCardsSlider();
   } catch (err) {
     console.error("Load marriage cards error:", err);
-    track.innerHTML = `<div class="sc-empty-state">Marriage card samples will appear here once added by the shop owner.</div>`;
+    if (!allMarriageCards.length) {
+      track.innerHTML = `<div class="sc-empty-state">Marriage card samples will appear here once added by the shop owner.</div>`;
+    }
   }
 }
 
@@ -2251,13 +2435,14 @@ async function submitMarriageCardOrder() {
 
   const run = async () => {
     const btn = el("cardOrderSubmitBtn");
-    setBtnLoading(btn, true);
+    setBtnLoading(btn, true, "Placing Order...");
     try {
+      const optimizedMatter = await prepareFastUploadFiles(selectedCardMatterFiles);
       const fd = new FormData();
       fd.append("cardId", card._id);
       fd.append("quantity", String(qty));
       fd.append("printNotes", el("cardOrderNotes")?.value.trim() || "");
-      selectedCardMatterFiles.forEach(f => fd.append("documents", f));
+      optimizedMatter.forEach(f => fd.append("documents", f));
 
       const res = await fetch(`${API}/orders/create-card`, {
         method: "POST",
@@ -2283,3 +2468,270 @@ async function submitMarriageCardOrder() {
 
   return Core() ? Core().runExclusive(`card:order:${card._id}`, run) : run();
 }
+
+/* REAL-TIME CUSTOMER BELL NOTIFICATIONS & TELEGRAM LINKING */
+let customerNotifs = [];
+let customerTelegramState = { configured: false, botUsername: "", linked: false, telegramUsername: "", linkCode: "" };
+let notifSseSource = null;
+let notifPollTimer = null;
+
+function formatRelativeTime(iso) {
+  const ts = new Date(iso).getTime();
+  if (!Number.isFinite(ts)) return "";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return "Just now";
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return new Date(ts).toLocaleDateString();
+}
+
+function updateNotifBadges() {
+  const unread = customerNotifs.filter(n => !n.isRead).length;
+  [["navBellBadge", "navBellBtn"], ["dashBellBadge", "dashBellBtn"]].forEach(([badgeId, btnId]) => {
+    const b = el(badgeId);
+    const btn = el(btnId);
+    if (b) {
+      b.textContent = unread > 99 ? "99+" : String(unread);
+      b.classList.toggle("hidden", unread <= 0);
+    }
+    if (btn) btn.classList.toggle("has-unread", unread > 0);
+  });
+}
+
+function renderTelegramBar() {
+  const txt = el("notifTgStatusText");
+  const actions = el("notifTgActions");
+  if (!txt || !actions) return;
+
+  const tg = customerTelegramState || {};
+  if (tg.linked) {
+    const handle = tg.telegramUsername ? ` (@${tg.telegramUsername})` : "";
+    txt.textContent = `Connected${handle} · Receiving live bot alerts`;
+    actions.innerHTML = `<button type="button" class="notif-tg-sync-btn" onclick="unlinkCustomerTelegram()">Disconnect</button>`;
+    return;
+  }
+
+  if (!tg.configured) {
+    txt.textContent = "Telegram Bot setup pending on server (.env token)";
+    actions.innerHTML = `<button type="button" class="notif-tg-sync-btn" onclick="fetchNotifications()">Refresh</button>`;
+    return;
+  }
+
+  txt.textContent = "Get instant updates on Telegram Bot";
+  actions.innerHTML = `
+    <button type="button" class="notif-tg-btn" onclick="connectCustomerTelegram()">Connect Bot</button>
+    <button type="button" class="notif-tg-sync-btn" onclick="syncCustomerTelegram()">Verify Link</button>`;
+}
+
+function renderNotifications() {
+  updateNotifBadges();
+  renderTelegramBar();
+  const list = el("notifList");
+  if (!list) return;
+
+  if (!customerNotifs.length) {
+    list.innerHTML = `<p class="notif-empty">No notifications yet. Order updates, new services, and reminders appear here in real time.</p>`;
+    return;
+  }
+
+  const labelMap = {
+    order: "Order",
+    payment: "Payment",
+    service: "New Service",
+    card: "Shaadi Card",
+    reminder: "Reminder"
+  };
+
+  list.innerHTML = customerNotifs.map(n => `
+    <div class="notif-item ${n.isRead ? "" : "unread"}" onclick="openNotificationItem('${n._id}')">
+      <span class="notif-dot" aria-hidden="true"></span>
+      <div class="notif-item-body">
+        <div class="notif-item-top">
+          <span class="notif-type-pill">${escHtml(labelMap[n.type] || "Update")}</span>
+          <span class="notif-time">${escHtml(formatRelativeTime(n.createdAt))}</span>
+        </div>
+        <div class="notif-item-title">${escHtml(n.title)}</div>
+        <div class="notif-item-msg">${escHtml(n.message)}</div>
+      </div>
+      <button type="button" class="notif-dismiss-btn" onclick="dismissNotification(event, '${n._id}')" aria-label="Remove notification">✕</button>
+    </div>`).join("");
+}
+
+async function fetchNotifications() {
+  if (!getToken()) return;
+  try {
+    const res = await fetch(`${API}/notifications`, { headers: authHeaders() });
+    const data = await res.json();
+    if (!data?.success) return;
+    customerNotifs = Array.isArray(data.notifications) ? data.notifications : [];
+    if (data.telegram) customerTelegramState = data.telegram;
+    renderNotifications();
+  } catch { /* quiet fallback */ }
+}
+
+function startCustomerNotifications() {
+  if (!getToken()) return;
+  fetchNotifications();
+  stopCustomerNotifications(true);
+
+  if (typeof EventSource !== "undefined") {
+    try {
+      const token = getToken();
+      notifSseSource = new EventSource(`${API}/notifications/stream?token=${encodeURIComponent(token)}`);
+      notifSseSource.addEventListener("notification", ev => {
+        try {
+          const item = JSON.parse(ev.data);
+          if (!item || !item._id) return;
+          customerNotifs = [item, ...customerNotifs.filter(x => x._id !== item._id)].slice(0, 35);
+          renderNotifications();
+          toast(item.title, "info");
+          if (item.type === "order" || item.type === "payment") {
+            silentRefreshOrders();
+          } else if (item.type === "service") {
+            Core()?.invalidateCache("/services");
+            loadServices();
+          } else if (item.type === "card") {
+            Core()?.invalidateCache("/cards");
+            loadMarriageCards(true);
+          }
+        } catch {}
+      });
+    } catch {}
+  }
+
+  notifPollTimer = setInterval(() => {
+    if (!document.hidden && getToken()) fetchNotifications();
+  }, 25000);
+}
+
+function stopCustomerNotifications(keepUi = false) {
+  if (notifSseSource) {
+    try { notifSseSource.close(); } catch {}
+    notifSseSource = null;
+  }
+  if (notifPollTimer) {
+    clearInterval(notifPollTimer);
+    notifPollTimer = null;
+  }
+  if (!keepUi) {
+    customerNotifs = [];
+    updateNotifBadges();
+  }
+}
+
+function toggleNotifPanel(event) {
+  if (event) event.stopPropagation();
+  const panel = el("notifPanel");
+  if (!panel) return;
+  const opening = panel.classList.contains("hidden");
+  el("profileMenu")?.classList.add("hidden");
+  el("dashProfileMenu")?.classList.add("hidden");
+  panel.classList.toggle("hidden", !opening);
+  if (opening) {
+    renderNotifications();
+    fetchNotifications();
+  }
+}
+window.toggleNotifPanel = toggleNotifPanel;
+
+function closeNotifPanel() {
+  el("notifPanel")?.classList.add("hidden");
+}
+window.closeNotifPanel = closeNotifPanel;
+
+async function openNotificationItem(id) {
+  const item = customerNotifs.find(n => n._id === id);
+  if (item && !item.isRead) {
+    item.isRead = true;
+    renderNotifications();
+    fetch(`${API}/notifications/${encodeURIComponent(id)}/read`, {
+      method: "PUT", headers: authHeaders()
+    }).catch(() => {});
+  }
+  closeNotifPanel();
+  if (!item) return;
+  if (item.type === "order" || item.type === "payment" || item.type === "reminder") {
+    switchToDashboard();
+  } else if (item.type === "service") {
+    smoothNav("servicesSection");
+  } else if (item.type === "card") {
+    smoothNav("shaadiCardsSection");
+  }
+}
+window.openNotificationItem = openNotificationItem;
+
+async function markAllNotificationsRead() {
+  if (!getToken() || !customerNotifs.length) return;
+  customerNotifs.forEach(n => { n.isRead = true; });
+  renderNotifications();
+  try {
+    await fetch(`${API}/notifications/read-all`, { method: "PUT", headers: authHeaders() });
+  } catch {}
+}
+window.markAllNotificationsRead = markAllNotificationsRead;
+
+async function dismissNotification(event, id) {
+  if (event) event.stopPropagation();
+  customerNotifs = customerNotifs.filter(n => n._id !== id);
+  renderNotifications();
+  try {
+    await fetch(`${API}/notifications/${encodeURIComponent(id)}`, { method: "DELETE", headers: authHeaders() });
+  } catch {}
+}
+window.dismissNotification = dismissNotification;
+
+async function connectCustomerTelegram() {
+  if (!getToken()) return openLoginModal();
+  try {
+    const res = await fetch(`${API}/notifications/telegram/connect`, { method: "POST", headers: authHeaders() });
+    const data = await res.json();
+    if (!data?.success) return toast(data?.message || "Could not create Telegram link", "error");
+    customerTelegramState = { ...customerTelegramState, ...data };
+    renderTelegramBar();
+    if (data.linked) return toast("Telegram is already linked!", "success");
+    if (data.linkUrl) {
+      window.open(data.linkUrl, "_blank", "noopener noreferrer");
+      toast("Tap Start in Telegram, then tap Verify Link here.", "info");
+    } else {
+      toast("Configure TELEGRAM_BOT_TOKEN on server first.", "warn");
+    }
+  } catch {
+    toast("Network error preparing Telegram link", "error");
+  }
+}
+window.connectCustomerTelegram = connectCustomerTelegram;
+
+async function syncCustomerTelegram() {
+  if (!getToken()) return;
+  try {
+    const res = await fetch(`${API}/notifications/telegram/sync`, { method: "POST", headers: authHeaders() });
+    const data = await res.json();
+    if (data?.linked) {
+      customerTelegramState.linked = true;
+      customerTelegramState.telegramUsername = data.telegramUsername || "";
+      renderTelegramBar();
+      toast("Telegram Alerts linked successfully!", "success");
+    } else if (data?.webhookActive) {
+      toast("Telegram webhook is set on Render — Verify Link works once webhook is cleared for localhost or after pushing live.", "warn");
+    } else {
+      toast("Not linked yet — open the bot via Connect Bot and press Start first.", "warn");
+    }
+  } catch {
+    toast("Could not verify Telegram link", "error");
+  }
+}
+window.syncCustomerTelegram = syncCustomerTelegram;
+
+async function unlinkCustomerTelegram() {
+  if (!getToken()) return;
+  try {
+    await fetch(`${API}/notifications/telegram/unlink`, { method: "POST", headers: authHeaders() });
+    customerTelegramState.linked = false;
+    customerTelegramState.telegramUsername = "";
+    renderTelegramBar();
+    toast("Telegram notifications disconnected", "info");
+  } catch {
+    toast("Could not unlink Telegram", "error");
+  }
+}
+window.unlinkCustomerTelegram = unlinkCustomerTelegram;

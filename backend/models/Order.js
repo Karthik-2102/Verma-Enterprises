@@ -89,6 +89,33 @@ const orderSchema = new mongoose.Schema({
     reason: {
         type: String,
         default: ""
+    },
+
+    paymentStatus: {
+        type: String,
+        enum: ["unpaid", "advance", "paid"],
+        default: "unpaid"
+    },
+
+    paidAmount: {
+        type: Number,
+        default: 0,
+        min: 0
+    },
+
+    paymentUpdatedAt: {
+        type: Date,
+        default: null
+    },
+
+    archived: {
+        type: Boolean,
+        default: false
+    },
+
+    archivedAt: {
+        type: Date,
+        default: null
     }
 }, {
     timestamps: true
@@ -96,6 +123,8 @@ const orderSchema = new mongoose.Schema({
 
 orderSchema.index({ user: 1 });
 orderSchema.index({ status: 1 });
+orderSchema.index({ archived: 1 });
+orderSchema.index({ paymentStatus: 1 });
 orderSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model("Order", orderSchema);

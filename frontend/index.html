@@ -112,6 +112,8 @@
     <!-- Typography -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://verma-enterprises.onrender.com" crossorigin>
+    <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
         rel="stylesheet">
@@ -122,7 +124,7 @@
 <body>
 
     <!-- PUBLIC SITE SHELL (#publicSite) -->
-    <div id="publicSite">
+    <div id="publicSite" class="portal-view">
 
         <!-- ── NAVBAR ── -->
         <header class="landing-navbar" id="mainNavbar">
@@ -194,6 +196,18 @@
                         </svg>
                     </span>
                 </button>
+
+                <div id="navNotifWrap" class="notif-wrap hidden">
+                    <button type="button" class="notif-bell-btn" id="navBellBtn" onclick="toggleNotifPanel(event)"
+                        aria-label="Notifications" title="Real-Time Notifications">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                        </svg>
+                        <span class="notif-badge hidden" id="navBellBadge">0</span>
+                    </button>
+                </div>
 
                 <button type="button" class="nav-login-btn" id="navAuthBtn" onclick="openLoginModal()">
                     Sign In
@@ -271,7 +285,8 @@
                         <span>My Applications</span>
                         <span aria-hidden="true">→</span>
                     </button>
-                    <button type="button" class="member-btn-secondary" onclick="smoothNav('servicesSection')">Browse Services</button>
+                    <button type="button" class="member-btn-secondary" onclick="smoothNav('servicesSection')">Browse
+                        Services</button>
                 </div>
             </div>
         </section>
@@ -400,7 +415,8 @@
                     <div>
                         <div class="section-label">Document &amp; Photo Utilities</div>
                         <h2 class="section-title">Online Document &amp; Image Tools</h2>
-                        <p class="tools-section-sub">Resize passport photos, compress PDFs to exact KB targets, merge or split documents, and convert formats.</p>
+                        <p class="tools-section-sub">Resize passport photos, compress PDFs to exact KB targets, merge or
+                            split documents, and convert formats.</p>
                     </div>
                 </div>
 
@@ -411,16 +427,16 @@
                         onclick="switchTool('compress',this)">Image Compressor</button>
                     <button type="button" class="tool-tab" data-tool="convert"
                         onclick="switchTool('convert',this)">Format Converter</button>
-                    <button type="button" class="tool-tab" data-tool="pdfcomp"
-                        onclick="switchTool('pdfcomp',this)">PDF Compressor</button>
+                    <button type="button" class="tool-tab" data-tool="pdfcomp" onclick="switchTool('pdfcomp',this)">PDF
+                        Compressor</button>
                     <button type="button" class="tool-tab" data-tool="pdfmerge"
                         onclick="switchTool('pdfmerge',this)">PDF Merger</button>
                     <button type="button" class="tool-tab" data-tool="pdfsplit"
                         onclick="switchTool('pdfsplit',this)">PDF Splitter</button>
                     <button type="button" class="tool-tab" data-tool="pdfunlock"
                         onclick="switchTool('pdfunlock',this)">PDF Unlocker</button>
-                    <button type="button" class="tool-tab" data-tool="pdforg"
-                        onclick="switchTool('pdforg',this)">PDF Organizer</button>
+                    <button type="button" class="tool-tab" data-tool="pdforg" onclick="switchTool('pdforg',this)">PDF
+                        Organizer</button>
                     <button type="button" class="tool-tab" data-tool="bgremover"
                         onclick="switchTool('bgremover',this)">BG Remover</button>
                 </div>
@@ -537,9 +553,11 @@
 
                                 <div class="tool-fields" style="align-items:flex-end;">
                                     <div class="tool-field-group">
-                                        <label for="compTargetSize">Target File Size <span class="opt-label">· KB / MB</span></label>
+                                        <label for="compTargetSize">Target File Size <span class="opt-label">· KB /
+                                                MB</span></label>
                                         <div class="target-size-pair">
-                                            <input type="number" id="compTargetSize" min="5" max="99999" placeholder="e.g. 50" oninput="compSchedulePreview()">
+                                            <input type="number" id="compTargetSize" min="5" max="99999"
+                                                placeholder="e.g. 50" oninput="compSchedulePreview()">
                                             <select id="compTargetUnit" onchange="compSchedulePreview()">
                                                 <option value="kb" selected>KB</option>
                                                 <option value="mb">MB</option>
@@ -547,8 +565,10 @@
                                         </div>
                                     </div>
                                     <div class="tool-field-group" style="flex:1;min-width:170px;">
-                                        <label for="compQual">Max Visual Quality: <strong id="compQualVal">85</strong>%</label>
-                                        <input type="range" id="compQual" min="20" max="100" value="85" oninput="compSchedulePreview()">
+                                        <label for="compQual">Max Visual Quality: <strong
+                                                id="compQualVal">85</strong>%</label>
+                                        <input type="range" id="compQual" min="20" max="100" value="85"
+                                            oninput="compSchedulePreview()">
                                     </div>
                                     <div class="tool-field-group">
                                         <label for="compFmt">Output Format</label>
@@ -562,16 +582,22 @@
 
                                 <div class="tool-chip-row">
                                     <span class="tool-chip-label">Quick Targets:</span>
-                                    <button type="button" class="tool-size-chip" onclick="compSetTarget(20,'kb')">20 KB</button>
-                                    <button type="button" class="tool-size-chip" onclick="compSetTarget(50,'kb')">50 KB</button>
-                                    <button type="button" class="tool-size-chip" onclick="compSetTarget(100,'kb')">100 KB</button>
-                                    <button type="button" class="tool-size-chip" onclick="compSetTarget(200,'kb')">200 KB</button>
-                                    <button type="button" class="tool-size-chip subtle" onclick="compSetTarget('','kb')">Auto Quality</button>
+                                    <button type="button" class="tool-size-chip" onclick="compSetTarget(20,'kb')">20
+                                        KB</button>
+                                    <button type="button" class="tool-size-chip" onclick="compSetTarget(50,'kb')">50
+                                        KB</button>
+                                    <button type="button" class="tool-size-chip" onclick="compSetTarget(100,'kb')">100
+                                        KB</button>
+                                    <button type="button" class="tool-size-chip" onclick="compSetTarget(200,'kb')">200
+                                        KB</button>
+                                    <button type="button" class="tool-size-chip subtle"
+                                        onclick="compSetTarget('','kb')">Auto Quality</button>
                                 </div>
 
                                 <div class="comp-saving-badge" id="compSaving"></div>
                                 <div class="tool-btn-row">
-                                    <button type="button" class="tool-action-btn" id="compDownloadBtn" onclick="compDownload()">Download Compressed</button>
+                                    <button type="button" class="tool-action-btn" id="compDownloadBtn"
+                                        onclick="compDownload()">Download Compressed</button>
                                     <button type="button" class="tool-crop-btn" onclick="compCrop()">Crop First</button>
                                     <button type="button" class="tool-reset-btn" onclick="compReset()">Reset</button>
                                 </div>
@@ -670,7 +696,8 @@
                                     <line x1="12" y1="16" x2="12" y2="12" />
                                     <line x1="12" y1="8" x2="12.01" y2="8" />
                                 </svg>
-                                <span>Compress scanned or multi-page PDFs to a target file size without losing text clarity.</span>
+                                <span>Compress scanned or multi-page PDFs to a target file size without losing text
+                                    clarity.</span>
                             </div>
 
                             <div class="tool-drop-zone" id="pdfcompDrop" ondragover="toolDragOver(event,'pdfcompDrop')"
@@ -700,7 +727,8 @@
                                     <div class="tool-field-group">
                                         <label for="pdfcompPreset">Compression Mode</label>
                                         <select id="pdfcompPreset" onchange="pdfcompPresetChange()">
-                                            <option value="adaptive" selected>Smart Sharp Target (Preserve Text)</option>
+                                            <option value="adaptive" selected>Smart Sharp Target (Preserve Text)
+                                            </option>
                                             <option value="screen">Screen / Web Compact</option>
                                             <option value="ebook">eBook / Balanced Clarity</option>
                                             <option value="print">Print High Resolution</option>
@@ -709,11 +737,14 @@
                                         </select>
                                     </div>
                                     <div class="tool-field-group" id="pdfcompCustomWrap" style="flex:1;display:none;">
-                                        <label for="pdfcompQual">Image Quality: <strong id="pdfcompQualVal">78</strong>%</label>
-                                        <input type="range" id="pdfcompQual" min="25" max="100" value="78" oninput="pdfcompQualUpdate()">
+                                        <label for="pdfcompQual">Image Quality: <strong
+                                                id="pdfcompQualVal">78</strong>%</label>
+                                        <input type="range" id="pdfcompQual" min="25" max="100" value="78"
+                                            oninput="pdfcompQualUpdate()">
                                     </div>
                                     <div class="tool-field-group">
-                                        <label for="pdfcompTargetSize">Target File Size <span class="opt-label">(e.g. 200 KB)</span></label>
+                                        <label for="pdfcompTargetSize">Target File Size <span class="opt-label">(e.g.
+                                                200 KB)</span></label>
                                         <div class="target-size-pair">
                                             <input type="number" id="pdfcompTargetSize" min="20" placeholder="e.g. 200">
                                             <select id="pdfcompTargetUnit">
@@ -726,11 +757,16 @@
 
                                 <div class="tool-chip-row">
                                     <span class="tool-chip-label">Quick PDF Targets:</span>
-                                    <button type="button" class="tool-size-chip" onclick="pdfcompSetTarget(100,'kb')">100 KB</button>
-                                    <button type="button" class="tool-size-chip" onclick="pdfcompSetTarget(200,'kb')">200 KB</button>
-                                    <button type="button" class="tool-size-chip" onclick="pdfcompSetTarget(500,'kb')">500 KB</button>
-                                    <button type="button" class="tool-size-chip" onclick="pdfcompSetTarget(1,'mb')">1 MB</button>
-                                    <button type="button" class="tool-size-chip subtle" onclick="pdfcompSetTarget('','kb')">Auto</button>
+                                    <button type="button" class="tool-size-chip"
+                                        onclick="pdfcompSetTarget(100,'kb')">100 KB</button>
+                                    <button type="button" class="tool-size-chip"
+                                        onclick="pdfcompSetTarget(200,'kb')">200 KB</button>
+                                    <button type="button" class="tool-size-chip"
+                                        onclick="pdfcompSetTarget(500,'kb')">500 KB</button>
+                                    <button type="button" class="tool-size-chip" onclick="pdfcompSetTarget(1,'mb')">1
+                                        MB</button>
+                                    <button type="button" class="tool-size-chip subtle"
+                                        onclick="pdfcompSetTarget('','kb')">Auto</button>
                                 </div>
 
                                 <div class="tool-btn-row">
@@ -772,25 +808,32 @@
                     <!-- ⑤ PDF MERGER -->
                     <div class="tool-panel" id="tool-pdfmerge">
                         <div class="tool-inner">
-                            <div class="tool-drop-zone" id="pdfmergeDrop" ondragover="toolDragOver(event,'pdfmergeDrop')"
+                            <div class="tool-drop-zone" id="pdfmergeDrop"
+                                ondragover="toolDragOver(event,'pdfmergeDrop')"
                                 ondragleave="toolDragLeave('pdfmergeDrop')" ondrop="toolDrop(event,'pdfmergeInput')"
                                 onclick="document.getElementById('pdfmergeInput').click()">
                                 <div class="tdz-icon">
-                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.8">
                                         <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
                                     </svg>
                                 </div>
                                 <p>Drop multiple PDFs here or <span class="tdz-link">browse files</span></p>
                                 <small>Combine forms, certificates &amp; marksheets in exact page order</small>
                             </div>
-                            <input type="file" id="pdfmergeInput" accept="application/pdf,.pdf" multiple style="display:none" onchange="pdfmergeAddFiles(this.files)">
+                            <input type="file" id="pdfmergeInput" accept="application/pdf,.pdf" multiple
+                                style="display:none" onchange="pdfmergeAddFiles(this.files)">
 
                             <div id="pdfmergeControls" style="display:none;">
                                 <div id="pdfmergeList" class="pdf-queue-list"></div>
                                 <div class="tool-btn-row" style="margin-top:16px;">
-                                    <button type="button" class="tool-action-btn" onclick="pdfmergeRun()">Merge PDFs &amp; Download</button>
-                                    <button type="button" class="tool-crop-btn" onclick="document.getElementById('pdfmergeInput').click()">+ Add More PDFs</button>
-                                    <button type="button" class="tool-reset-btn" onclick="pdfmergeReset()">Clear All</button>
+                                    <button type="button" class="tool-action-btn" onclick="pdfmergeRun()">Merge PDFs
+                                        &amp; Download</button>
+                                    <button type="button" class="tool-crop-btn"
+                                        onclick="document.getElementById('pdfmergeInput').click()">+ Add More
+                                        PDFs</button>
+                                    <button type="button" class="tool-reset-btn" onclick="pdfmergeReset()">Clear
+                                        All</button>
                                 </div>
                             </div>
                         </div>
@@ -799,18 +842,26 @@
                     <!-- ⑥ PDF SPLITTER -->
                     <div class="tool-panel" id="tool-pdfsplit">
                         <div class="tool-inner">
-                            <div class="tool-drop-zone" id="pdfsplitDrop" ondragover="toolDragOver(event,'pdfsplitDrop')"
+                            <div class="tool-drop-zone" id="pdfsplitDrop"
+                                ondragover="toolDragOver(event,'pdfsplitDrop')"
                                 ondragleave="toolDragLeave('pdfsplitDrop')" ondrop="toolDrop(event,'pdfsplitInput')"
                                 onclick="document.getElementById('pdfsplitInput').click()">
                                 <div class="tdz-icon">
-                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                                        <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/>
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.8">
+                                        <circle cx="6" cy="6" r="3" />
+                                        <circle cx="6" cy="18" r="3" />
+                                        <line x1="20" y1="4" x2="8.12" y2="15.88" />
+                                        <line x1="14.47" y1="14.48" x2="20" y2="20" />
+                                        <line x1="8.12" y1="8.12" x2="12" y2="12" />
                                     </svg>
                                 </div>
                                 <p>Drop PDF to split or <span class="tdz-link">browse file</span></p>
-                                <small>Extract exact page ranges (e.g. 1-3, 5) or burst every page as individual PDF / ZIP</small>
+                                <small>Extract exact page ranges (e.g. 1-3, 5) or burst every page as individual PDF /
+                                    ZIP</small>
                             </div>
-                            <input type="file" id="pdfsplitInput" accept="application/pdf,.pdf" style="display:none" onchange="pdfsplitLoad(this)">
+                            <input type="file" id="pdfsplitInput" accept="application/pdf,.pdf" style="display:none"
+                                onchange="pdfsplitLoad(this)">
 
                             <div id="pdfsplitControls" style="display:none;">
                                 <div class="pdfcomp-info-bar">
@@ -828,15 +879,18 @@
                                             <option value="all">Burst Every Page (ZIP Archive)</option>
                                         </select>
                                     </div>
-                                    <div class="tool-field-group" id="pdfsplitRangeWrap" style="flex:1;min-width:220px;">
+                                    <div class="tool-field-group" id="pdfsplitRangeWrap"
+                                        style="flex:1;min-width:220px;">
                                         <label for="pdfsplitRanges">Pages / Ranges</label>
                                         <input type="text" id="pdfsplitRanges" placeholder="e.g. 1-3, 5, 7-9">
                                     </div>
                                 </div>
 
                                 <div class="tool-btn-row">
-                                    <button type="button" class="tool-action-btn" onclick="pdfsplitRun()">Split &amp; Generate PDF(s)</button>
-                                    <button type="button" class="tool-reset-btn" onclick="pdfsplitReset()">Reset</button>
+                                    <button type="button" class="tool-action-btn" onclick="pdfsplitRun()">Split &amp;
+                                        Generate PDF(s)</button>
+                                    <button type="button" class="tool-reset-btn"
+                                        onclick="pdfsplitReset()">Reset</button>
                                 </div>
                                 <div id="pdfsplitOutputList" class="conv-output-list" style="margin-top:16px;"></div>
                             </div>
@@ -847,24 +901,33 @@
                     <div class="tool-panel" id="tool-pdfunlock">
                         <div class="tool-inner">
                             <div class="tool-notice">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <rect x="3" y="11" width="18" height="11" rx="2" />
+                                    <path d="M7 11V7a5 5 0 0 1 9.9-1" />
                                 </svg>
-                                <span>Strip print/copy owner restrictions instantly, unlock open-password PDFs (enter your PDF password once), or stamp custom text watermarks — 100% locally in your browser.</span>
+                                <span>Strip print/copy owner restrictions instantly, unlock open-password PDFs (enter
+                                    your PDF password once), or stamp custom text watermarks — 100% locally in your
+                                    browser.</span>
                             </div>
 
-                            <div class="tool-drop-zone" id="pdfunlockDrop" ondragover="toolDragOver(event,'pdfunlockDrop')"
+                            <div class="tool-drop-zone" id="pdfunlockDrop"
+                                ondragover="toolDragOver(event,'pdfunlockDrop')"
                                 ondragleave="toolDragLeave('pdfunlockDrop')" ondrop="toolDrop(event,'pdfunlockInput')"
                                 onclick="document.getElementById('pdfunlockInput').click()">
                                 <div class="tdz-icon">
-                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                                        <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.8">
+                                        <rect x="3" y="11" width="18" height="11" rx="2" />
+                                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                                     </svg>
                                 </div>
                                 <p>Drop protected PDF here or <span class="tdz-link">browse file</span></p>
-                                <small>Supports Aadhaar / bank statement password unlock &amp; restriction removal</small>
+                                <small>Supports Aadhaar / bank statement password unlock &amp; restriction
+                                    removal</small>
                             </div>
-                            <input type="file" id="pdfunlockInput" accept="application/pdf,.pdf" style="display:none" onchange="pdfunlockLoad(this)">
+                            <input type="file" id="pdfunlockInput" accept="application/pdf,.pdf" style="display:none"
+                                onchange="pdfunlockLoad(this)">
 
                             <div id="pdfunlockControls" style="display:none;">
                                 <div class="pdfcomp-info-bar">
@@ -876,23 +939,30 @@
                                     <div class="tool-field-group">
                                         <label for="pdfunlockAction">Operation</label>
                                         <select id="pdfunlockAction" onchange="pdfunlockActionChange()">
-                                            <option value="unlock" selected>Unlock PDF (Remove Password &amp; Restrictions)</option>
+                                            <option value="unlock" selected>Unlock PDF (Remove Password &amp;
+                                                Restrictions)</option>
                                             <option value="watermark">Add Diagonal Watermark Stamp</option>
                                         </select>
                                     </div>
-                                    <div class="tool-field-group" id="pdfunlockPassWrap" style="flex:1;min-width:210px;">
+                                    <div class="tool-field-group" id="pdfunlockPassWrap"
+                                        style="flex:1;min-width:210px;">
                                         <label for="pdfunlockPass">PDF Password</label>
-                                        <input type="text" id="pdfunlockPass" placeholder="Enter password if document is locked" autocomplete="off">
+                                        <input type="text" id="pdfunlockPass"
+                                            placeholder="Enter password if document is locked" autocomplete="off">
                                     </div>
-                                    <div class="tool-field-group" id="pdfunlockWmWrap" style="flex:1;min-width:210px;display:none;">
+                                    <div class="tool-field-group" id="pdfunlockWmWrap"
+                                        style="flex:1;min-width:210px;display:none;">
                                         <label for="pdfunlockWmText">Watermark Text</label>
-                                        <input type="text" id="pdfunlockWmText" placeholder="e.g. VERIFIED COPY — VERMA ENTERPRISES">
+                                        <input type="text" id="pdfunlockWmText"
+                                            placeholder="e.g. VERIFIED COPY — VERMA ENTERPRISES">
                                     </div>
                                 </div>
 
                                 <div class="tool-btn-row">
-                                    <button type="button" class="tool-action-btn" id="pdfunlockBtn" onclick="pdfunlockRun()">Unlock &amp; Download Clean PDF</button>
-                                    <button type="button" class="tool-reset-btn" onclick="pdfunlockReset()">Reset</button>
+                                    <button type="button" class="tool-action-btn" id="pdfunlockBtn"
+                                        onclick="pdfunlockRun()">Unlock &amp; Download Clean PDF</button>
+                                    <button type="button" class="tool-reset-btn"
+                                        onclick="pdfunlockReset()">Reset</button>
                                 </div>
                             </div>
                         </div>
@@ -905,24 +975,30 @@
                                 ondragleave="toolDragLeave('pdforgDrop')" ondrop="toolDrop(event,'pdforgInput')"
                                 onclick="document.getElementById('pdforgInput').click()">
                                 <div class="tdz-icon">
-                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                                        <rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="9" rx="1"/><rect x="3" y="15" width="18" height="6" rx="1"/>
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.8">
+                                        <rect x="3" y="3" width="7" height="9" rx="1" />
+                                        <rect x="14" y="3" width="7" height="9" rx="1" />
+                                        <rect x="3" y="15" width="18" height="6" rx="1" />
                                     </svg>
                                 </div>
                                 <p>Drop PDF to rotate or delete pages or <span class="tdz-link">browse file</span></p>
                                 <small>Rotate upside-down scans 90°/180° and remove blank pages</small>
                             </div>
-                            <input type="file" id="pdforgInput" accept="application/pdf,.pdf" style="display:none" onchange="pdforgLoad(this)">
+                            <input type="file" id="pdforgInput" accept="application/pdf,.pdf" style="display:none"
+                                onchange="pdforgLoad(this)">
 
                             <div id="pdforgControls" style="display:none;">
                                 <div class="pdfcomp-info-bar">
                                     <span id="pdforgFileName">document.pdf</span>
                                     <span class="pdfcomp-pages" id="pdforgPages">0 pages</span>
-                                    <button type="button" class="tool-size-chip" onclick="pdforgRotateAll()">Rotate All +90°</button>
+                                    <button type="button" class="tool-size-chip" onclick="pdforgRotateAll()">Rotate All
+                                        +90°</button>
                                 </div>
                                 <div id="pdforgGrid" class="pdforg-grid"></div>
                                 <div class="tool-btn-row" style="margin-top:16px;">
-                                    <button type="button" class="tool-action-btn" onclick="pdforgExport()">Export Organized PDF</button>
+                                    <button type="button" class="tool-action-btn" onclick="pdforgExport()">Export
+                                        Organized PDF</button>
                                     <button type="button" class="tool-reset-btn" onclick="pdforgReset()">Reset</button>
                                 </div>
                             </div>
@@ -1011,17 +1087,27 @@
                     <div>
                         <div class="section-label">Wedding Stationery</div>
                         <h2 class="section-title">Shaadi &amp; Marriage Card Samples</h2>
-                        <p class="sc-sub-text">All cards preview in a uniform showcase. Click any card for full specs, actual print dimensions, stock &amp; direct ordering.</p>
+                        <p class="sc-sub-text">All cards preview in a uniform showcase. Click any card for full specs,
+                            actual print dimensions, stock &amp; direct ordering.</p>
                     </div>
                     <div class="sc-controls-wrap">
                         <div class="sc-search-box">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                            <input type="text" id="cardSearchInput" placeholder="Search card name, size, code..." oninput="filterMarriageCards(this.value)">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <circle cx="11" cy="11" r="8" />
+                                <path d="m21 21-4.3-4.3" />
+                            </svg>
+                            <input type="text" id="cardSearchInput" placeholder="Search card name, size, code..."
+                                oninput="filterMarriageCards(this.value)">
                         </div>
                         <div class="sc-nav-btns">
-                            <button type="button" class="sc-ctrl-btn" onclick="stepCardSlider(-1)" aria-label="Previous cards" title="Slide Left">‹</button>
-                            <button type="button" class="sc-ctrl-btn sc-play-btn" id="scAutoToggleBtn" onclick="toggleCardAutoSlide()" aria-label="Pause auto slide" title="Pause / Resume Slider">❚❚</button>
-                            <button type="button" class="sc-ctrl-btn" onclick="stepCardSlider(1)" aria-label="Next cards" title="Slide Right">›</button>
+                            <button type="button" class="sc-ctrl-btn" onclick="stepCardSlider(-1)"
+                                aria-label="Previous cards" title="Slide Left">‹</button>
+                            <button type="button" class="sc-ctrl-btn sc-play-btn" id="scAutoToggleBtn"
+                                onclick="toggleCardAutoSlide()" aria-label="Pause auto slide"
+                                title="Pause / Resume Slider">❚❚</button>
+                            <button type="button" class="sc-ctrl-btn" onclick="stepCardSlider(1)"
+                                aria-label="Next cards" title="Slide Right">›</button>
                         </div>
                     </div>
                 </div>
@@ -1173,7 +1259,8 @@
                                 <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                             </svg>
                         </span>
-                        <input id="loginPassword" type="password" placeholder="Password" autocomplete="current-password">
+                        <input id="loginPassword" type="password" placeholder="Password"
+                            autocomplete="current-password">
                         <span class="auth-eye" onclick="togglePass('loginPassword',this)" role="button"
                             aria-label="Show password">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -1196,11 +1283,13 @@
 
                 <div id="adminLoginOtpStep" class="admin-otp-step hidden">
                     <div class="admin-otp-badge">Owner 2-Step Verification</div>
-                    <p class="admin-otp-hint" id="adminLoginOtpHint">Enter the 7-digit OTP sent to owner email (valid for 2 minutes, one-use only).</p>
+                    <p class="admin-otp-hint" id="adminLoginOtpHint">Enter the 7-digit OTP sent to owner email (valid
+                        for 2 minutes, one-use only).</p>
                     <div class="admin-otp-timer" id="adminLoginOtpTimer">Expires in 02:00</div>
                     <div class="auth-field-wrap">
                         <span class="auth-field-icon">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
                                 <rect x="3" y="11" width="18" height="11" rx="2" />
                                 <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                             </svg>
@@ -1208,10 +1297,13 @@
                         <input id="adminLoginOtp" type="text" maxlength="7" inputmode="numeric" pattern="[0-9]*"
                             placeholder="Enter 7-digit OTP" autocomplete="one-time-code">
                     </div>
-                    <button type="button" class="auth-btn" id="adminVerifyOtpBtn" onclick="verifyAdminLoginOtp()">Verify OTP &amp; Sign In</button>
+                    <button type="button" class="auth-btn" id="adminVerifyOtpBtn" onclick="verifyAdminLoginOtp()">Verify
+                        OTP &amp; Sign In</button>
                     <div class="auth-footer-links" style="margin-top:14px;">
-                        <button type="button" class="auth-link-secondary" onclick="resetLoginOtpStep()">← Back to Login</button>
-                        <button type="button" class="auth-link-admin" onclick="resendAdminLoginOtp()">Resend 7-Digit OTP</button>
+                        <button type="button" class="auth-link-secondary" onclick="resetLoginOtpStep()">← Back to
+                            Login</button>
+                        <button type="button" class="auth-link-admin" onclick="resendAdminLoginOtp()">Resend 7-Digit
+                            OTP</button>
                     </div>
                 </div>
             </div>
@@ -1232,6 +1324,8 @@
                     </span>
                     <input id="name" type="text" placeholder="Full Name" autocomplete="name">
                 </div>
+                <input id="signupWebsite" type="text" name="website" tabindex="-1" autocomplete="off"
+                    style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;" aria-hidden="true">
 
                 <div class="auth-field-wrap">
                     <span class="auth-field-icon">
@@ -1337,7 +1431,7 @@
     </div>
 
     <!-- USER DASHBOARD (#mainPage) -->
-    <section id="mainPage" class="dashboard hidden">
+    <section id="mainPage" class="dashboard portal-view hidden">
         <header class="topbar">
             <div class="menu-btn" onclick="toggleSidebar()" aria-label="Menu">☰</div>
             <div class="topbar-brand">
@@ -1372,6 +1466,15 @@
                             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
                         </svg>
                     </span>
+                </button>
+                <button type="button" class="notif-bell-btn" id="dashBellBtn" onclick="toggleNotifPanel(event)"
+                    aria-label="Notifications" title="Real-Time Notifications">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>
+                    <span class="notif-badge hidden" id="dashBellBadge">0</span>
                 </button>
                 <div class="profile-area">
                     <div class="avatar-btn" id="avatarText" onclick="toggleProfileMenu(event)" role="button"
@@ -1420,6 +1523,36 @@
             </div>
         </main>
     </section>
+
+    <!-- SHARED REAL-TIME NOTIFICATION PANEL (#notifPanel) -->
+    <aside id="notifPanel" class="notif-panel hidden" role="dialog" aria-label="Notifications">
+        <div class="notif-panel-head">
+            <div>
+                <h3>Notifications</h3>
+                <span class="notif-live-tag"><span class="live-dot"></span>Live updates</span>
+            </div>
+            <div class="notif-head-actions">
+                <button type="button" class="notif-text-btn" onclick="markAllNotificationsRead()">Mark all read</button>
+                <button type="button" class="notif-close-btn" onclick="closeNotifPanel()"
+                    aria-label="Close notifications">✕</button>
+            </div>
+        </div>
+
+        <div id="notifTelegramBar" class="notif-tg-bar">
+            <div class="notif-tg-info">
+                <strong>Telegram Alerts</strong>
+                <span id="notifTgStatusText">Link Telegram for instant order &amp; service alerts</span>
+            </div>
+            <div class="notif-tg-actions" id="notifTgActions">
+                <button type="button" class="notif-tg-btn" id="notifTgConnectBtn"
+                    onclick="connectCustomerTelegram()">Connect</button>
+            </div>
+        </div>
+
+        <div id="notifList" class="notif-list">
+            <p class="notif-empty">No notifications yet.</p>
+        </div>
+    </aside>
 
     <!-- PROFILE MODAL (#profileModal) -->
     <div id="profileModal" class="modal hidden" onclick="handleModalBackdropClick(event,'profileModal')">
@@ -1639,7 +1772,8 @@
                     <h2 id="cardModalTitle">Marriage Card Sample</h2>
                 </div>
                 <button type="button" class="modal-close-btn" onclick="closeCardModal()" aria-label="Close">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2.2">
                         <path d="M18 6 6 18M6 6l12 12" />
                     </svg>
                 </button>
@@ -1680,7 +1814,8 @@
                             <div>
                                 <label for="cardOrderQty" class="sc-order-lbl">Order Quantity</label>
                                 <div class="sc-qty-input-wrap">
-                                    <input type="number" id="cardOrderQty" min="100" value="100" oninput="recalcCardOrderTotal()">
+                                    <input type="number" id="cardOrderQty" min="100" value="100"
+                                        oninput="recalcCardOrderTotal()">
                                     <div class="sc-qty-presets">
                                         <button type="button" onclick="setCardOrderQty(100)">100</button>
                                         <button type="button" onclick="setCardOrderQty(200)">200</button>
@@ -1696,15 +1831,19 @@
                             </div>
                         </div>
 
-                        <label for="cardOrderNotes" class="sc-order-lbl" style="margin-top:10px;display:block;">Wedding Matter / Printing Details</label>
-                        <textarea id="cardOrderNotes" rows="3" placeholder="Bride & Groom names, date, venue, or printing color preference..."></textarea>
+                        <label for="cardOrderNotes" class="sc-order-lbl" style="margin-top:10px;display:block;">Wedding
+                            Matter / Printing Details</label>
+                        <textarea id="cardOrderNotes" rows="3"
+                            placeholder="Bride & Groom names, date, venue, or printing color preference..."></textarea>
 
                         <label class="sc-matter-upload" for="cardMatterFile">
-                            <input type="file" id="cardMatterFile" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,image/*" onchange="handleCardMatterFiles(this.files)">
+                            <input type="file" id="cardMatterFile" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,image/*"
+                                onchange="handleCardMatterFiles(this.files)">
                             <span id="cardMatterFileLabel">Attach wedding matter list / photos (optional)</span>
                         </label>
 
-                        <button type="button" class="auth-btn sc-submit-order-btn" id="cardOrderSubmitBtn" onclick="submitMarriageCardOrder()">
+                        <button type="button" class="auth-btn sc-submit-order-btn" id="cardOrderSubmitBtn"
+                            onclick="submitMarriageCardOrder()">
                             Order This Card Now
                         </button>
                     </div>

@@ -11,7 +11,16 @@
         try {
             var _t = localStorage.getItem("ve-admin-theme") || "dark";
             document.documentElement.setAttribute("data-theme", _t === "light" ? "light" : "dark");
-        } catch (e) { }
+            var _tk = sessionStorage.getItem("token");
+            var _pl = _tk ? JSON.parse(atob(_tk.split(".")[1])) : null;
+            if (!_tk || !_pl || String(_pl.role || "").toLowerCase() !== "admin") {
+                document.documentElement.style.visibility = "hidden";
+                location.replace("index.html");
+            }
+        } catch (e) {
+            document.documentElement.style.visibility = "hidden";
+            location.replace("index.html");
+        }
     </script>
 
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
@@ -20,6 +29,8 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://verma-enterprises.onrender.com" crossorigin>
+    <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
         rel="stylesheet">
@@ -116,6 +127,7 @@
                 </svg>
                 <span>Sign Out</span>
             </a>
+            <div class="sidebar-shortcut-hint mono">Keys: 1–5 tabs · / search</div>
         </div>
     </aside>
 
@@ -148,7 +160,7 @@
                         <circle cx="11" cy="11" r="8" />
                         <path d="m21 21-4.3-4.3" />
                     </svg>
-                    <input id="searchBox" type="text" placeholder="Search orders, customer, status..."
+                    <input id="searchBox" type="text" placeholder="Search orders, customer, status (/)..."
                         autocomplete="off">
                 </div>
 
@@ -238,6 +250,18 @@
                 </button>
             </div>
 
+            <div class="admin-section overview-recent-box hidden" id="overviewLowStockBox" style="margin-bottom:22px;">
+                <div class="section-header">
+                    <div>
+                        <div class="section-label" style="color:var(--brand);">Stock Alert</div>
+                        <h2>Low-Stock Shaadi Cards (&lt; 200)</h2>
+                    </div>
+                    <button type="button" class="btn-secondary-sm" onclick="navigateToAdminHash('#cardsSection')">Manage
+                        Stock</button>
+                </div>
+                <div id="overviewLowStockList" class="overview-pending-list"></div>
+            </div>
+
             <div class="admin-section overview-recent-box">
                 <div class="section-header">
                     <div>
@@ -260,17 +284,22 @@
                 </div>
                 <div class="section-actions-group">
                     <button type="button" class="btn-secondary-sm" onclick="loadOrders(true)">Refresh Orders</button>
+                    <button type="button" class="btn-secondary-sm" onclick="openBroadcastModal()"
+                        title="Send Bell + Telegram announcement to customers">Send Alert / Broadcast</button>
+                    <button type="button" class="btn-secondary-sm" onclick="archiveCompletedOrders()"
+                        title="Archive all completed orders">Archive Completed</button>
                     <button type="button" class="btn-primary-sm" onclick="queueExportOrders()">Export CSV</button>
                 </div>
             </div>
 
             <div class="order-status-tabs" id="orderStatusTabs">
-                <button type="button" class="ost-btn active" onclick="setOrderStatusFilter('all', this)">All
-                    Orders</button>
-                <button type="button" class="ost-btn" onclick="setOrderStatusFilter('pending', this)">Pending</button>
+                <button type="button" class="ost-btn active" onclick="setOrderStatusFilter('pending', this)">Pending</button>
                 <button type="button" class="ost-btn"
                     onclick="setOrderStatusFilter('completed', this)">Completed</button>
                 <button type="button" class="ost-btn" onclick="setOrderStatusFilter('rejected', this)">Rejected</button>
+                <button type="button" class="ost-btn" onclick="setOrderStatusFilter('due', this)">Due Balance</button>
+                <button type="button" class="ost-btn" onclick="setOrderStatusFilter('archived', this)">Archived</button>
+                <button type="button" class="ost-btn" onclick="setOrderStatusFilter('all', this)">All Orders</button>
             </div>
 
             <div id="orders" class="orders-grid"></div>
@@ -684,6 +713,35 @@
                 <button type="button" class="modal-btn-primary" id="saveEditCardBtn" onclick="saveEditCard()">Save
                     Card</button>
                 <button type="button" class="modal-btn-cancel" onclick="closeEditCardModal()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Broadcast Announcement Modal (Customer Bell + Telegram Bot) -->
+    <div id="broadcastModal" class="admin-modal hidden" onclick="if(event.target===this) closeBroadcastModal()">
+        <div class="admin-modal-box">
+            <div class="modal-header">
+                <h2>Customer Broadcast Alert</h2>
+                <button type="button" class="modal-close-x" onclick="closeBroadcastModal()"
+                    aria-label="Close">✕</button>
+            </div>
+            <p class="pwd-hint-note" id="adminTgStatusPill">Checking Telegram Bot status...</p>
+            <div class="modal-field-wrap">
+                <select id="broadcastType" class="admin-select modal-select">
+                    <option value="reminder">Shop Reminder / Deadline</option>
+                    <option value="service">New Service Announcement</option>
+                    <option value="card">Shaadi Card Offer / Update</option>
+                </select>
+            </div>
+            <div class="modal-field-wrap">
+                <input type="text" id="broadcastTitle" placeholder="Alert title (e.g. Scholarship Last Date)">
+            </div>
+            <textarea id="broadcastMessage" class="broadcast-textarea" rows="4"
+                placeholder="Write notification message for customer Bell & Telegram Bot..."></textarea>
+            <div class="modal-btn-row">
+                <button type="button" class="modal-btn-primary" id="sendBroadcastBtn"
+                    onclick="sendAdminBroadcast()">Send Notification</button>
+                <button type="button" class="modal-btn-cancel" onclick="closeBroadcastModal()">Cancel</button>
             </div>
         </div>
     </div>

@@ -11,6 +11,9 @@ const {
     getUserOrders,
     getAllOrders,
     updateOrderStatus,
+    updateOrderPayment,
+    toggleOrderArchive,
+    archiveOldCompleted,
     downloadInvoice,
     queueInvoice,
     queueOrdersExport,
@@ -19,6 +22,7 @@ const {
 } = require("../controllers/orderController");
 
 const Order = require("../models/Order");
+const { emitOrderNotification, buildOrderMessageText } = require("../utils/notificationHub");
 
 /* PUBLIC STATS — no auth required - Used by landing page hero counters. - Must be declared BEFORE the "/:id" style routes so - Express does not mistake "stats" for an order ID. */
 router.get("/stats", getPublicStats);
@@ -60,6 +64,30 @@ router.put(
     authMiddleware,
     adminMiddleware,
     updateOrderStatus
+);
+
+/* Admin: Update Order Payment Status & Advance Amount */
+router.put(
+    "/payment/:id",
+    authMiddleware,
+    adminMiddleware,
+    updateOrderPayment
+);
+
+/* Admin: Bulk Archive Old Completed Orders */
+router.put(
+    "/archive-completed",
+    authMiddleware,
+    adminMiddleware,
+    archiveOldCompleted
+);
+
+/* Admin: Archive or Restore Individual Order */
+router.put(
+    "/archive/:id",
+    authMiddleware,
+    adminMiddleware,
+    toggleOrderArchive
 );
 
 /* Invoice Download — Authenticated Users */
@@ -135,7 +163,7 @@ router.put(
                     }
                 },
                 { new: true }
-            ).populate("service").populate("user");
+            ).populate("service").populate("user", "name identifier telegramChatId");
 
             if (!order) {
                 return res.status(404).json({
@@ -143,6 +171,25 @@ router.put(
                     message: "Order not found"
                 });
             }
+
+            const isUpdatedCard = order.orderType === "marriage-card" || (!order.service && Boolean(order.cardOrderDetails?.cardTitle));
+            const itemTitle = isUpdatedCard
+                ? `${order.cardOrderDetails?.cardTitle || "Marriage Card"} (${order.cardOrderDetails?.quantity || 1} pcs)`
+                : (order.service?.name || "Service Order");
+
+            emitOrderNotification({
+                userId: order.user,
+                orderId: order._id,
+                type: "order",
+                title: `Stage Update: ${timelineStage}`,
+                message: buildOrderMessageText({
+                    customerName: order.user?.name,
+                    itemTitle,
+                    stage: timelineStage,
+                    status: order.status
+                }),
+                stage: timelineStage
+            });
 
             res.json({ success: true, order });
 
